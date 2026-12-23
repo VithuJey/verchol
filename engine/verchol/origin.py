@@ -31,7 +31,6 @@ from .translit import translit
 
 LEXICON = "Madras Tamil Lexicon"
 LAST_STARRED_PAGE = 506  # Lexicon, plan of the work, I.3
-MAX_CHAIN = 12
 
 
 class Label(str, Enum):
@@ -98,7 +97,7 @@ class Question:
     id: str
     form: str
     words: int  # unclear words that wait for it
-    examples: tuple[str, ...]
+    waiting: tuple[Sense, ...]  # the first 50 of them
     lexicon: tuple[Sense, ...]
     dedr: tuple[Evidence, ...]
 
@@ -215,6 +214,9 @@ class OriginEngine:
                 self.dedr_meaning[dedr_key(f["form"])].append((n, f, own or group))
         self.reviews: dict[str, dict[str, Any]] = {}
         self._done: dict[int, Decision] = {}
+        self._draft: dict[int, Decision] = {}  # of a circle being settled
+        self._asked: set[int] | None = None  # entries needed by the one being tried
+        self._used_by: dict[str | int, set[int]] = defaultdict(set)  # what to redo after a review
         for review in reviews:
             self.review(review)
 
@@ -231,7 +233,11 @@ class OriginEngine:
             self.reviews.pop(review["id"], None)
         else:
             self.reviews[review["id"]] = review
-        self._done.clear()
+        stale: list[str | int] = [self.by_id.get(review["id"], review["id"])]
+        while stale:
+            key = stale.pop()
+            self._done.pop(key, None)
+            stale += self._used_by.pop(key, ())
 
     def _reviewed(self, key: str, name: str) -> Decision | None:
         if not (r := self.reviews.get(key)):
@@ -297,10 +303,19 @@ class OriginEngine:
             found = next((f for s in (*_as_last(form), *_as_first(form)) if (f := self._lookup(s))), [])
         else:
             roman, found = translit(_head(form)[0]), self._targets(form)
-        waiting = [e.r["headword"] for i, e in enumerate(self.entries)
-                   if key in self._decide(i).waits_for and e.id != key]
-        return Question(key, form, len(waiting), tuple(waiting[:50]), tuple(self._sense(i) for i in found), tuple(
+        waiting = [i for i, e in enumerate(self.entries) if key in self._decide(i).waits_for and e.id != key]
+        return Question(key, form, len(waiting), tuple(self._sense(i) for i in waiting[:50]), tuple(self._sense(i) for i in found), tuple(
             self._cite_dedr(n, f) for n, f, _ in self.dedr_meaning.get(dedr_key(roman), [])))
+
+    def unsettled(self) -> int:
+        return sum(self._decide(i).label not in SETTLED for i in range(len(self.entries)))
+
+    def name(self, key: str) -> tuple[str, str]:
+        """Form and meaning of a queue item, for lists."""
+        if key in self.by_id:
+            e = self.entries[self.by_id[key]]
+            return e.r["headword"], e.r.get("gloss", "")
+        return key.partition(":")[2], ""
 
     def checks(self) -> list[Sense]:
         """Settled, but the two dictionaries may disagree."""
@@ -316,31 +331,97 @@ class OriginEngine:
         return Sense(e.id, e.r["headword"], e.r.get("gloss", "") or f"see {e.r['see']}" if "see" in e.r
                      else e.r.get("gloss", ""), self._decide(i))
 
-    def _decide(self, i: int, path: tuple[int, ...] = ()) -> Decision:
-        if i in self._done:
-            return self._done[i]
-        if i in path or len(path) >= MAX_CHAIN:
-            return Decision(Label.UNCLEAR, waits_for=frozenset({self.entries[i].id, "loop"}))
-        d = self._work_out(i, (*path, i))
-        if "loop" in d.waits_for:
-            if path:
-                return d  # depends on where the walk began: do not keep it
-            d = Decision(d.label, d.evidence, d.language, d.parts, d.waits_for - {"loop"}, d.check)
-        self._done[i] = d
-        return d
+    def _decide(self, i: int) -> Decision:
+        if i not in self._done:
+            self._solve(i)
+        return self._done[i]
+
+    def _look(self, i: int) -> Decision:
+        """What another entry is, as far as known while solving."""
+        if self._asked is None:
+            return self._decide(i)
+        self._asked.add(i)
+        return self._done.get(i) or self._draft.get(i) or Decision(
+            Label.UNCLEAR, waits_for=frozenset({self.entries[i].id}))
+
+    def _try(self, i: int) -> tuple[Decision, set[int]]:
+        """Decide with what is known now, and say which entries were needed."""
+        self._asked = set()
+        try:
+            d = self._work_out(i)
+            for j in self._asked:
+                self._used_by[j].add(i)
+            return d, self._asked
+        finally:
+            self._asked = None
+
+    def _solve(self, root: int) -> None:
+        """Settle the entries it rests on first. Entries that refer to each other in a circle
+        are settled together, so the answer never depends on which was asked for first
+        (Tarjan's strongly connected components)."""
+        order: dict[int, int] = {}
+        low: dict[int, int] = {}
+        stack: list[int] = []
+        walk: list[tuple[int, Iterable[int]]] = []
+
+        def enter(i: int) -> None:
+            d, needs = self._try(i)
+            if all(j in self._done for j in needs):
+                self._done[i] = d
+                return
+            order[i] = low[i] = len(order)
+            stack.append(i)
+            walk.append((i, iter(sorted(needs))))
+
+        enter(root)
+        while walk:
+            i, needs = walk[-1]
+            for j in needs:
+                if j in self._done:
+                    continue
+                if j in order:
+                    low[i] = min(low[i], order[j])
+                    continue
+                enter(j)
+                if j not in self._done:
+                    break
+            else:
+                walk.pop()
+                if walk:
+                    low[walk[-1][0]] = min(low[walk[-1][0]], low[i])
+                if low[i] == order[i]:
+                    group = stack[stack.index(i) :]
+                    del stack[-len(group) :]
+                    self._settle(group)
+
+    def _settle(self, group: list[int]) -> None:
+        if len(group) > 1:
+            for _ in range(len(group) + 1):
+                new = {i: self._try(i)[0] for i in group}
+                same = all(i in self._draft and self._draft[i].label == new[i].label for i in group)
+                self._draft = new
+                if same:
+                    break
+            # an unclear member stands for itself, so that a review of it settles the rest
+            self._draft = {i: d if d.label != Label.UNCLEAR else Decision(
+                d.label, d.evidence, d.language, d.parts, frozenset({self.entries[i].id}))
+                for i, d in self._draft.items()}
+        final = {i: self._try(i)[0] for i in group}
+        self._draft = {}
+        self._done.update(final)
 
     def _cite(self, e: _Entry, says: str) -> Evidence:
         name = e.r["headword"] + (" (supplement)" if e.r.get("supplement") else "")
         return Evidence(LEXICON, name, says, e.r.get("url", ""))
 
-    def _work_out(self, i: int, path: tuple[int, ...]) -> Decision:
+    def _work_out(self, i: int) -> Decision:
         e = self.entries[i]
         if reviewed := self._reviewed(e.id, e.r["headword"]):
             return reviewed
         by_dedr, other_meaning = self._dedr(e)
         if by_dedr:
             return by_dedr
-        d = self._printed(e, i, path) or self._reference(e, i, path)
+        d = self._printed(e, i) or self._reference(e, i)
         if d is None and "cognates" in e.r and "origin" not in e.r and not e.r.get("non_tamil"):
             names = ", ".join(f"{c['language']} {c['form']}" for c in e.r["cognates"][:3])
             d = Decision(Label.TAMIL, (self._cite(e, f"Dravidian cognates: {names}"),))
@@ -385,17 +466,17 @@ class OriginEngine:
         return r.get("certainty") in ("certain", "probable") and r["origin"][0].get("language") not in (
             "Tamil", *DRAVIDIAN_LANGUAGES)
 
-    def _reference(self, e: _Entry, i: int, path: tuple[int, ...]) -> Decision | None:
+    def _reference(self, e: _Entry, i: int) -> Decision | None:
         """"See X": no derivation is given because the variant's holds (IV.4)."""
         if "see" not in e.r or "origin" in e.r:
             return None
         found = [j for j in self._targets(e.r["see"]) if j != i]
         if not found:
             return None
-        d = self._agree(found, e, f"which:{e.r['see']}", path)
+        d = self._agree(found, e, f"which:{e.r['see']}", i)
         return Decision(d.label, (self._cite(e, f"see {e.r['see']}"), *d.evidence), d.language, d.parts, d.waits_for)
 
-    def _printed(self, e: _Entry, i: int, path: tuple[int, ...]) -> Decision | None:
+    def _printed(self, e: _Entry, i: int) -> Decision | None:
         r = e.r
         if r.get("certainty") not in ("certain", "probable"):
             return None
@@ -425,7 +506,7 @@ class OriginEngine:
             elif language == "Tamil":
                 found = [j for j in self._targets(form) if j != i]
                 if found:
-                    add(form, self._agree(found, e, f"which:{form}", path))
+                    add(form, self._agree(found, e, f"which:{form}", i))
                 elif dedr := self.dedr_meaning.get(dedr_key(translit(_head(form)[0]))):
                     n, f, _ = dedr[0]
                     add(form, Decision(Label.TAMIL, (self._cite_dedr(n, f),))
@@ -439,8 +520,9 @@ class OriginEngine:
                 add(form, Decision(Label.FOREIGN, language=language or ""))
         if r.get("last_part_omitted"):
             for form, found in self._omitted_parts(e, i):
+                self._used_by[f"part:{form}"].add(i)
                 if found:
-                    add(form, self._agree(found, e, f"part:{form}", path))
+                    add(form, self._agree(found, e, f"part:{form}", i))
                 else:
                     script = GRANTHA.search(e.stem) and re.search("[jśṣshš]", form)
                     add(form, self._reviewed(f"part:{form}", form) or self._grantha(form) if script
@@ -500,23 +582,24 @@ class OriginEngine:
             found = [j for j in found if keep(self.entries[j])] or found
         return found
 
-    def _agree(self, found: list[int], e: _Entry, question: str, path: tuple[int, ...]) -> Decision:
+    def _agree(self, found: list[int], e: _Entry, question: str, user: int | None = None) -> Decision:
         """One answer for several homonyms: they agree, or the meaning picks some that do."""
+        if user is not None:
+            self._used_by[question].add(user)
         if reviewed := self._reviewed(question, question.partition(":")[2]):
             return reviewed
         for group in (found, [j for j in found if self.entries[j].meaning & e.meaning]):
-            decisions = [self._decide(j, path) for j in group]
+            decisions = [self._look(j) for j in group]
             labels = {d.label for d in decisions}
             if len(labels) == 1:
                 first = decisions[0]
                 if first.label in SETTLED or len(group) == 1:
                     return first
-        decisions = [self._decide(j, path) for j in found]
-        loop = {"loop"} if any("loop" in d.waits_for for d in decisions) else set()
+        decisions = [self._look(j) for j in found]
         waits = {question}
         if len({d.label for d in decisions} - {Label.UNCLEAR}) == 1:
             waits = {q for d in decisions for q in d.waits_for}  # the others agree: settle the unclear one
-        return Decision(Label.UNCLEAR, waits_for=frozenset(waits | loop))
+        return Decision(Label.UNCLEAR, waits_for=frozenset(waits))
 
     def _omitted_parts(self, e: _Entry, i: int) -> list[tuple[str, list[int]]]:
         """Parts after the printed ones, from the Lexicon's own hyphens: "eli-p-pāṣāṇam"."""
@@ -589,7 +672,7 @@ class OriginEngine:
                 right = next((f for s in _as_last(b) if (f := self._lookup(s))), [])
                 if left and right:
                     blank = _Entry("", {}, word, "", False, 0)
-                    ds = [self._agree(left, blank, f"part:{a}", ()), self._agree(right, blank, f"part:{b}", ())]
+                    ds = [self._agree(left, blank, f"part:{a}"), self._agree(right, blank, f"part:{b}")]
                     names = [self.entries[x[0]].stem for x in (left, right)]
                     out.append((min(len(a), len(b)), self._combine(
                         [Part(n, d.label, d.language) for n, d in zip(names, ds, strict=True)],

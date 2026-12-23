@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import threading
+from collections.abc import Iterator
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -39,17 +41,20 @@ def set_store(store: GraphStore) -> None:
 
 DATA = Path(__file__).resolve().parents[2] / "data"
 _origin: tuple[OriginEngine, ReviewLog] | None = None
+_origin_lock = threading.Lock()
 
 
-def get_origin() -> tuple[OriginEngine, ReviewLog]:
-    """Loaded on first use. VERCHOL_MORPH="" looks words up as written (no foma needed)."""
+def get_origin() -> Iterator[tuple[OriginEngine, ReviewLog]]:
+    """Loaded on first use, one request at a time. VERCHOL_MORPH="" looks words up as written (no foma needed)."""
     global _origin
-    if _origin is None:
-        env = os.environ
-        log = ReviewLog(env.get("VERCHOL_REVIEWS") or DATA / "reviews" / "origin.jsonl")
-        _origin = (OriginEngine.load(env.get("VERCHOL_DEDR") or DATA / "dedr", env.get("VERCHOL_MTL") or DATA / "mtl",
-                                     env.get("VERCHOL_MORPH", DATA / "thamizhi-morph") or None, log.read()), log)
-    return _origin
+    with _origin_lock:
+        if _origin is None:
+            env = os.environ
+            log = ReviewLog(env.get("VERCHOL_REVIEWS") or DATA / "reviews" / "origin.jsonl")
+            _origin = (OriginEngine.load(
+                env.get("VERCHOL_DEDR") or DATA / "dedr", env.get("VERCHOL_MTL") or DATA / "mtl",
+                env.get("VERCHOL_MORPH", DATA / "thamizhi-morph") or None, log.read()), log)
+        yield _origin
 
 
 class OriginReviewIn(BaseModel):
@@ -194,8 +199,11 @@ def _plain(x: Any) -> Any:
 @app.get("/origin/queue")
 def origin_queue(limit: int = 50, offset: int = 0, origin=Depends(get_origin)):
     items = origin[0].queue()
-    return {"total": len(items), "items": [
-        {"id": k, "words": n, "examples": list(x)} for k, n, x in items[max(offset, 0) :][: max(limit, 0)]]}
+    out = []
+    for key, words, examples in items[max(offset, 0) :][: max(limit, 0)]:
+        form, gloss = origin[0].name(key)
+        out.append({"id": key, "form": form, "gloss": gloss, "words": words, "examples": list(examples)})
+    return {"total": len(items), "unsettled": origin[0].unsettled(), "items": out}
 
 
 @app.get("/origin/question")
@@ -222,7 +230,7 @@ def origin_review(body: OriginReviewIn, origin=Depends(get_origin)):
     except ValueError as e:
         raise _err(e)
     engine.review(record)
-    return record
+    return {**record, "unsettled": engine.unsettled()}
 
 
 @app.get("/origin/words/{word}")

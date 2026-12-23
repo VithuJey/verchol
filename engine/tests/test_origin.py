@@ -116,12 +116,27 @@ def test_one_review_settles_every_word_that_waits_for_the_root():
     e = engine([rec("அகம்", "House"), rec("அகத்தி", "A", "Tamil", "அகம்"), rec("அகலி", "B", "Tamil", "அகம்")])
     (key, words, _), *rest = e.queue()
     assert (words, rest) == (3, [])
-    assert e.question(key).examples == ("அகத்தி", "அகலி")
+    assert [s.headword for s in e.question(key).waiting] == ["அகத்தி", "அகலி"]
     review = {"id": key, "label": "tamil", "reason": "known root", "reviewer": "V", "date": "2026-12-23"}
     e.review(review)
     assert e.queue() == [] and e.decide("அகலி").senses[0].decision.evidence[-1].source == "Owner's review"
     e.review({**review, "label": "unclear"})
     assert len(e.queue()) == 1
+
+
+def test_results_do_not_depend_on_order_or_on_partial_updates(real):
+    ids = range(len(real.entries))
+    before = {i: real._decide(i) for i in ids}
+    keys = ["mtl:3040:மணி", "part:kāl", "which:அகம்"]
+    reviews = [{"id": k, "label": "tamil", "reason": "test", "reviewer": "V", "date": "2026-12-23"} for k in keys]
+    for r in reviews:
+        real.review(r)
+    partial = {i: real._decide(i) for i in ids}
+    real._done.clear()
+    assert partial == {i: real._decide(i) for i in reversed(ids)} != before
+    for r in reviews:
+        real.review({**r, "label": "unclear"})
+    assert {i: real._decide(i) for i in ids} == before
 
 
 def test_unknown_word():
@@ -140,7 +155,8 @@ def test_api_review_is_appended(tmp_path):
         assert c.post("/origin/reviews", json={**body, "id": "mtl:0:x"}).status_code == 404
         assert c.post("/origin/reviews", json={**body, "reason": " "}).status_code == 422
         assert c.post("/origin/reviews", json={**body, "label": "foreign_or_hybrid"}).status_code == 422
-        assert c.post("/origin/reviews", json=body).status_code == 200
+        assert c.get("/origin/queue").json()["unsettled"] == 2
+        assert c.post("/origin/reviews", json=body).json()["unsettled"] == 0
         assert c.get("/origin/words/அகத்தி").json()["label"] == "tamil"
         assert c.get("/origin/words/அ ஆ").status_code == 422
         assert c.get("/origin/checks").json()["total"] == 0
