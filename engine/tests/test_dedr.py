@@ -1,6 +1,6 @@
 """Tier A lookup. The DEDR records here are synthetic: fake entry ids and languages."""
 
-from conftest import word
+from conftest import SEED, word
 from verchol import evaluate, lexeme_from_dict
 from verchol.dedr import DedrLexicon
 from verchol.store import GraphStore
@@ -71,3 +71,14 @@ def test_doubtful_forms_and_appendix_groups_are_not_cognates():
 
 def test_dedr_spelling_of_zha():
     assert DedrLexicon([record("TEST-1", "var\u0324i", "Lang-A")]).find("வழி") == ["TEST-1"]
+
+
+def test_benchmarks_hold_with_real_dedr(seed_rows):
+    """The extracted dictionary must not move any benchmark (CLAUDE.md, rule 6)."""
+    lex = DedrLexicon.load(SEED.parents[1] / "dedr")
+    assert len(lex.entries) == 5626
+    for raw in seed_rows.values():
+        ev = lexeme_from_dict(raw)
+        looked_up, _ = lex.apply(ev)
+        before, after = evaluate(ev), evaluate(looked_up)
+        assert [(r.tag, r.queue, r.score) for r in after] == [(r.tag, r.queue, r.score) for r in before]

@@ -46,7 +46,7 @@ SIGLA = re.compile(
     r"(?<!\w)(" + "|".join(re.escape(s) for s in sorted(LANGUAGES, key=len, reverse=True)) + r")(?!\w)"
 )
 
-LONG_SHORT = re.compile("\u0304\u0306|\u0306\u0304")  # macron + breve
+LONG_SHORT = re.compile("\u0304[\u0306\u02d8]|\u0306\u0304")  # macron + breve
 DOUBT = re.compile(r"(?:^|[\s;,.])\?\s*$")  # a free-standing "?", not a gloss like "who?"
 
 # Section 51: groups 1-5557, no 4054 (moved to App. 46), plus 13 "A" numbers.
@@ -55,6 +55,13 @@ EXPECTED = (
     | {f"{n}A" for n in (583, 854, 1273, 1634, 1693, 3160, 3326, 3431, 3621, 4145, 4265, 5400, 5410)}
     | {f"App. {n}" for n in range(1, 62)}
 )
+
+# Entry numbers misprinted online, settled by their place in the sequence:
+# (page, printed) -> number.
+MISPRINTED = {(197, "1287"): "2187", (197, "1288"): "2188", (250, "2835"): "2885",
+              (487, "5282"): "5382", (438, "4896(a)"): "4896"}
+# Absent from the online pages.
+KNOWN_GAPS = {"1119", "3993", "4055", "4453"}
 
 
 class Runs(HTMLParser):
@@ -163,6 +170,9 @@ def open_bracket(text: str) -> tuple[str, int]:
 
 
 def parse_entry(markup: str) -> list[dict]:
+    # "<->" is a hyphen at a printed line end: "care<-> fulness", but "pola<-> [polap-]".
+    markup = re.sub(r"(?<=\S)(?:<->|&lt;-&gt;)\s+(?=\w|\(\w)", "", markup)
+    markup = re.sub(r"\s*(?:<->|&lt;-&gt;)", "-", markup)
     runs: list[list] = []
     for text, bold, italic in Runs(markup).runs:  # join neighbours of one style
         bold = bold and not italic  # italics are sigla, species or grammar, bold or not
@@ -260,6 +270,8 @@ def main() -> None:
     for page in sorted(RAW.glob("*.html")):
         n = int(page.stem)
         for markup in re.findall(r'<span class="new_p">(.*?)</span>', page.read_text(encoding="utf-8"), re.S):
+            if markup.startswith("Supplement to DBIA"):  # heading of the appendix
+                continue
             m = re.match(r"\s*<number>\s*(\S+?)\s*</number>", markup)
             if not m:  # section (b), (c)... of the entry above
                 if not re.match(r"\s*(?:<[^>]+>|\()*\s*[a-z]\W", markup):
@@ -269,16 +281,19 @@ def main() -> None:
             appendix = n >= 509  # front matter: Appendix starts on p. 509
             if appendix and int(re.match(r"\d+", m[1])[0]) > 61:
                 appendix = False  # last main groups share page 509
-            number = f"App. {m[1]}" if appendix else m[1]
+            number = f"App. {m[1]}" if appendix else MISPRINTED.get((n, m[1]), m[1])
             if records and records[-1]["entry"] == number:
                 continue  # entries with sections are printed again for each one
+            if "[see App. " in markup:
+                continue  # 4054 is a pointer to App. 46
             rec = {"entry": number, "url": URL.format(n),
                    "forms": parse_entry(markup)}
             if appendix:
                 rec["appendix"] = True
             records.append(rec)
     found = Counter(r["entry"] for r in records)
-    print("missing entries:", sorted(EXPECTED - found.keys()) or "none")
+    print("missing entries:", sorted(EXPECTED - KNOWN_GAPS - found.keys()) or "none",
+          "(known gaps:", *sorted(KNOWN_GAPS), end=")\n")
     print("unexpected entries:", sorted(found.keys() - EXPECTED) or "none")
     print("duplicate entries:", sorted(k for k, n in found.items() if n > 1) or "none")
     print(f"dropped as English: {len(dropped)}", *dropped, sep="\n  ")

@@ -95,6 +95,8 @@ Stored evidence stays as supplied; the lookup is applied each time it is read.
 - `�` marks a glyph the online edition has not encoded.
 - Entries printed in sections (a), (b)... are one entry. English glosses that the online edition printed in bold are dropped, and the script lists them.
 
+Entries 1119, 3993, 4055 and 4453 are absent from the online pages and so from the data. Five numbers misprinted online (such as 1287 for 2187) are corrected by their place in the sequence.
+
 Two choices are Verchol's, not DEDR's, and are open for review:
 
 - **Branches.** DEDR lists languages south to north without naming branches. The extraction uses the usual four-way grouping, with Telugu, Gondi, Konḍa, Pengo, Manḍa, Kui and Kuwi as South-Central. Branch is recorded but not scored (D-06).

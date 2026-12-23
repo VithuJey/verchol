@@ -55,7 +55,7 @@ Store each source as JSONL under `data/<source>/`, one record per entry, with th
 
 ## Next tasks, in order
 
-1. **DEDR extraction** into `data/dedr/` (entry number, Tamil forms, cognates by language and branch). Then make Tier A look up cognates by root instead of reading them from seed files.
+1. ~~**DEDR extraction**~~ Done: `data/dedr/dedr.jsonl`, rebuilt with `scripts/fetch_dedr.py` then `scripts/extract_dedr.py`. Tier A looks cognates up by root (D-12, D-13).
 2. **MTL extraction** into `data/mtl/` (headword, loan label such as Skt./Port./Pers., gloss). Use it for Gate 1 (words sharing a root) and as a second opinion on Gate 5.
 3. **Root/suffix candidate generator**: ThamizhiMorph to strip inflections, then reverse-புணர்ச்சி rules for derivational suffixes (-அணி, -அணை, -அல், -ஐ…), producing ranked hypotheses for review.
 4. **Review UI**: Next.js + TypeScript on the existing API (Vithu's stack).
