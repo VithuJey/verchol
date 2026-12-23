@@ -12,6 +12,10 @@ Follows the Lexicon's front matter (pp. lvii-lxiii):
 - "+" joins compound members; members after the first are often left out.
 - The origin is the immediate source, not the ultimate one.
 - Dravidian cognates stand in square brackets.
+- An asterisk marks "words of non-Tamil origin, used either singly or in
+  combination with other words" (p. liv), kept as ``"non_tamil"``. The editors
+  dropped it after page 506, so its absence means nothing from page 507 on.
+- A "<" after the origin gives the origin's own source: ``"also"``, "certain".
 - What follows "1." holds for the first sense only; ``"sense_1_only"`` names it.
 """
 
@@ -37,8 +41,10 @@ LANGUAGES = {
     "O. K.": "Old Kannada", "Persn.": "Persian", "Pkt.": "Prakrit", "Pāli": "Pali", "Pāli.": "Pali",
     "Port.": "Portuguese", "Sinh.": "Sinhala", "Skt.": "Sanskrit", "Span.": "Spanish", "Syr.": "Syriac",
     "T.": "Telugu", "Tib.": "Tibetan", "Tu.": "Tulu", "Turk.": "Turkish", "U.": "Urdu",
+    # Not in the front matter's list, but printed. ("Spt.", once, for Spanish or
+    # Portuguese, is left unread.)
+    "Braz.": "Brazilian", "Dutch.": "Dutch", "L.": "Latin", "Pers.": "Persian", "U": "Urdu",
 }
-DRAVIDIAN = {"Tamil", "Coorgee", "Gondi", "Kannada", "Kurukh", "Malayalam", "Old Kannada", "Telugu", "Tulu"}
 
 LABEL = "|".join(re.escape(k) for k in sorted(LANGUAGES, key=len, reverse=True))
 MARKS = {"<": "certain", "prob.": "probable", "perh.": "doubtful", "cf.": "compare"}
@@ -46,8 +52,8 @@ DERIVED = r"fem\. of|caus\. of|[Rr]edupl\. of|(?:Dial\. )?[Vv]ar\. of|[Cc]orr\. 
 TAG_SAFE_LT = r"<(?!/?(?:tam|i|t|pos|smallcap|sup|super|sub|b)>)"
 RELATION = re.compile(rf"\s*(?:({TAG_SAFE_LT}|prob\.|perh\.|cf\.)\s*(?:{TAG_SAFE_LT}\s*)?({DERIVED})?\s*|({DERIVED})\s*)")
 MEMBER = re.compile(
-    rf"\s*(?:(?P<label>{LABEL})\s*-?\s*)?(?:<tam>(?P<tam>(?:[^<]|<\?>)*)</tam>|<i>(?P<it>[^<]*)</i>)"
-    rf"|\s*(?P<id>id\.)|\s*(?P<bare>{LABEL})(?=[\s.]|$)"
+    rf"\s*(?:(?P<label>{LABEL})\s*[-,]?\s*)?(?:<tam>(?P<tam>(?:[^<]|<\?>)*)</tam>|<i>(?P<it>(?:[^<]|<\?>)*)</i>)"
+    rf"|\s*(?P<id>id\b\.?)|\s*(?P<bare>{LABEL})(?=[\s.]|$)"
 )
 BRACKET = re.compile(r"\s*\[((?:[^\[\]])*)\]\.?")
 COGNATE = re.compile(rf"(?P<labels>(?:(?:{LABEL})\s*)+)<i>(?P<form>[^<]*)</i>")
@@ -55,6 +61,10 @@ AFTER_MEMBER = re.compile(r"\s*(?:neg\.|<i>neg</i>\.|suff\.|part\.|pref\.|pl\.)"
 POS = re.compile(
     r"<i>(?:<pos>)?((?:\d+ ?)?(?:n|v|adv|adj|int|pron|part|conj)\b[^<]*|(?<=<pos>)[^<]*)(?:</pos>)?</i>\.?\s*"
 )
+
+
+# "<i>svayam. n</i>.": the part of speech shares the source form's italics.
+SHARED = re.compile(r"<i>([^<]*?)\.\s+((?:\d+ )?(?:n|v|adv|adj|int|pron|part)(?:\. (?:tr|intr))?)</i>")
 
 
 def clean(text: str) -> str:
@@ -96,7 +106,7 @@ def parse_origin(text: str) -> tuple[dict, str]:
             if n["id"]:
                 members.append({"id": True})
             elif n["tam"] is not None:
-                members.append({"language": "Tamil", "form": clean(n["tam"])})
+                members.append({"language": "Tamil", "form": word(n["tam"])})
             elif n["it"] is not None:
                 members.append({"language": LANGUAGES[n["label"]] if n["label"] else "Sanskrit",
                                 "form": clean(n["it"])})
@@ -132,22 +142,39 @@ def first_gloss(text: str) -> str:
     return clean(text)
 
 
+def word(text: str) -> str:
+    """A referenced Tamil word, without the source or quotation run on after it."""
+    return clean(re.split(r"\.\s|\s\(", text.strip(), maxsplit=1)[0])
+
+
+def split_entries(page: str) -> list[str]:
+    return re.findall(r"<div>\s*((?:<span[^>]*>\s*)?\*?\s*<hw>.*?)\s*</div>", page, re.S)
+
+
 def parse_entry(markup: str) -> dict | None:
     markup = re.sub(r"\s+", " ", re.sub(r"</?span[^>]*>", "", markup)).replace("&lt;", "<")
-    m = re.match(r"<hw>\s*<tam>(.*?)</tam>\s*(?:<t>(.*?)</t>)?\s*</hw>(.*)", markup)
+    m = re.match(r"(\*)?\s*<hw>\s*<tam>(.*?)</tam>\s*(?:<\?>|\([^)]*\))?\s*(?:<t>(.*?)</t>)?\s*(?:<\?>)?\s*</hw>(.*)", markup)
     if not m:
         return None
-    rec: dict = {"headword": clean(m[1]), "translit": clean(m[2] or "")}
-    body = re.sub(r"^[\s.,]+", "", m[3])
+    rec: dict = {"headword": clean(m[2]), "translit": clean(m[3] or "")}
+    if m[1]:
+        rec["non_tamil"] = True
+    body = re.sub(r"^[\s.,]+", "", m[4])
+    if re.match(TAG_SAFE_LT, body):
+        body = SHARED.sub(r"<i>\1</i>. <i>\2</i>", body, count=1)
     # The etymology comes before the part of speech when it covers several of them.
     before, body = parse_origin(body)
     if p := POS.match(re.sub(r"^[\s.,]+", "", body)):
         rec["pos"] = clean(p[1])
         body = re.sub(r"^[\s.,]+", "", body)[p.end() :]
+        # "v. intr. & tr.", and a source such as "(W.)", may stand before the origin.
+        more = re.match(r"(?:(?:&|and)?\s*<i>[a-z. ]+</i>\.\s*)?(?:\(<smallcap>[^)]*\)\s*)?(?=<\s)", body)
+        if more:
+            body = body[more.end() :]
     after, body = parse_origin(body)
     rec |= {**after, **before}
     if see := re.match(r"\s*(?:\d\.\s*)?See <tam>(.*?)</tam>", body):
-        rec["see"] = clean(see[1])
+        rec["see"] = word(see[1])
     elif gloss := first_gloss(body):
         rec["gloss"] = gloss
     return rec
@@ -194,7 +221,11 @@ def main() -> None:
     records, bad = [], []
     for page in sorted(RAW.glob("*.html")):
         n = int(page.stem)
-        for markup in re.findall(r"<div>\s*(<hw>.*?)\s*</div>", page.read_text(encoding="utf-8"), re.S):
+        text = page.read_text(encoding="utf-8")
+        entries = split_entries(text)
+        if len(entries) != text.count("<hw>"):
+            raise SystemExit(f"page {n}: {text.count('<hw>')} headwords but {len(entries)} entries")
+        for markup in entries:
             rec = parse_entry(markup)
             if rec is None:
                 bad.append((n, markup[:100]))

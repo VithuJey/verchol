@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from .dedr import DedrLexicon
 from .models import Queue
+from .mtl import MtlLexicon
 from .store import QUEUE_A_STEPS, ReviewError, GraphStore
 
 app = FastAPI(title="Verchol review API", version="0.1.0")
@@ -19,9 +20,10 @@ _store: GraphStore | None = None
 def get_store() -> GraphStore:
     global _store
     if _store is None:
-        dedr = os.environ.get("VERCHOL_DEDR")
+        dedr, mtl = os.environ.get("VERCHOL_DEDR"), os.environ.get("VERCHOL_MTL")
         _store = GraphStore(os.environ.get("VERCHOL_DB", "verchol.db"),
-                            dedr=DedrLexicon.load(dedr) if dedr else None)
+                            dedr=DedrLexicon.load(dedr) if dedr else None,
+                            mtl=MtlLexicon.load(mtl) if mtl else None)
     return _store
 
 

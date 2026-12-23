@@ -36,3 +36,16 @@ def test_id_follows_the_last_origin_and_skips_reduplication():
     assert x.resolve_ids(rs) == 0
     assert rs[2]["origin"] == [{"language": "Tamil", "form": "அகம்", "via_id": True, "id_gap": True}]
     assert rs[3]["origin"][0]["id_suspect"]
+
+
+def test_asterisk_marks_non_tamil_words_and_is_not_dropped():
+    page = ('<div>\n <span class="new_p">*<hw><tam>அ</tam> <t>a</t></hw> , < <i>xa</i>. A.</span> </div>'
+            "<div> <hw><tam>ஆ</tam> <t>ā</t></hw> . B.</span> </div>")
+    found = [x.parse_entry(e) for e in x.split_entries(page)]
+    assert [(r["headword"], r.get("non_tamil", False)) for r in found] == [("அ", True), ("ஆ", False)]
+
+
+def test_id_without_its_period_and_shared_italics():
+    assert entry("அ", "< id +. A.")["origin"] == [{"id": True}]
+    r = x.parse_entry("<hw><tam>அ</tam> <t>a</t></hw> , < <i>xa. n</i>. A.")
+    assert (r["origin"][0]["form"], r["pos"]) == ("xa", "n")

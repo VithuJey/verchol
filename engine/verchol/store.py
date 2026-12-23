@@ -21,6 +21,7 @@ from .config import DEFAULT_CONFIG, EngineConfig
 from .dedr import DedrLexicon
 from .ingest import lexeme_from_dict
 from .models import Evaluation, G5Class, IARelation, LexemeEvidence, Tag
+from .mtl import MtlLexicon
 
 SCHEMA = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
 
@@ -57,8 +58,9 @@ def _json(v: Any) -> str:
 
 class GraphStore:
     def __init__(self, path: str | Path = ":memory:", cfg: EngineConfig = DEFAULT_CONFIG,
-                 dedr: DedrLexicon | None = None):
+                 dedr: DedrLexicon | None = None, mtl: MtlLexicon | None = None):
         self.dedr = dedr
+        self.mtl = mtl
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
@@ -227,6 +229,9 @@ class GraphStore:
             replace(e, reasons=e.reasons + (flags[e.hypothesis_rank],)) if e.hypothesis_rank in flags else e
             for e in evals
         ]
+        if self.mtl:
+            notes = self.mtl.flags(ev)
+            evals = [replace(e, reasons=e.reasons + notes[e.hypothesis_rank]) for e in evals]
         # Retire previous evaluations.
         for e in self.edges("EVALUATED_BY", src=lex):
             ge = self.node(e["dst"])

@@ -19,6 +19,7 @@ verchol ingest <file.jsonl> --db verchol.db
 verchol export-cypher --db verchol.db
 VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload
 # add --dedr ../data/dedr (CLI) or VERCHOL_DEDR (API) to look up cognates in DEDR (D-12)
+# add --mtl ../data/mtl (CLI) or VERCHOL_MTL (API) for the Madras Tamil Lexicon's opinion, scores unchanged (D-14)
 ```
 
 ## Code map
@@ -26,7 +27,7 @@ VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload
 - `engine/verchol/models.py`: types. Evidence inputs (`LexemeEvidence`, `Hypothesis`, `IAForm`…) are separate from results (`GateScores`, `Evaluation`).
 - `gates.py`: evidence to discrete gate scores. `classify.py`: weighted score, tie-breakers, edge cases, routing.
 - `config.py`: weights and thresholds from the theory brief v1.2. `neutral_mode` flag.
-- `dedr.py`, `translit.py`: Tier A cognate lookup in `data/dedr/` (D-12).
+- `dedr.py`, `translit.py`: Tier A cognate lookup in `data/dedr/` (D-12). `mtl.py`: Lexicon report for Gates 1 and 5 (D-14).
 - `store.py`: SQLite property graph (`schema.sql`), overrides log, review workflow. `api.py`: FastAPI. `cypher.py`, `cli.py`.
 - `engine/cypher/`: Neo4j schema and queue query templates. Keep them in step with `store.py`.
 - `data/seed/benchmarks.jsonl`: the six benchmark words. `docs/DECISIONS.md`: every rule the brief left open.

@@ -101,3 +101,15 @@ Two choices are Verchol's, not DEDR's:
 
 - **Branches.** DEDR lists languages south to north without naming branches. The extraction uses the usual four-way grouping, with Telugu, Gondi, Konḍa, Pengo, Manḍa, Kui and Kuwi as South-Central. Branch is recorded but not scored (D-06). Open for review.
 - **What is a separate language.** Every DEDR siglum counts as one, including close relatives of Tamil such as Iruḷa and the Kuṟumba varieties. So Malayalam + Iruḷa gives tA = 1.0. Confirmed by the owner, 2026-12-23.
+
+## D-14 Madras Tamil Lexicon as a second opinion (report only)
+
+With `--mtl <dir>` (or `VERCHOL_MTL` for the API), each evaluation also states what the Lexicon prints. **No gate, score, tag or queue changes.** How much weight it should carry is open, for the owner to decide.
+
+- `MTL:<headword>: …` (Gate 5) gives the origin of every entry spelled like the word, with the Lexicon's own certainty (certain, probable, doubtful, compare). Homonyms are all listed; none is picked. `[marked non-Tamil]` is the editors' asterisk, which they used only up to page 506.
+- `MTL_SHARING_ROOT:<root> <count>` (Gate 1) counts the words the Lexicon derives from the root with certainty or probability, compounds included. Homonymous roots are counted apart.
+- `MTL_NOT_FOUND`: the word has no entry.
+
+Two reasons the Gate 1 count is not scored: a loan also has Tamil compounds built on it (காலம் does), so the count alone does not show a native root; and the Lexicon lists many words under a stem spelled differently from the brief's root.
+
+The origin is the immediate source, not the ultimate one (Lexicon, plan of the work, IV). `scripts/extract_mtl.py` lists the reading rules.
