@@ -97,7 +97,7 @@ Stored evidence stays as supplied; the lookup is applied each time it is read.
 
 Entries 1119, 3993, 4055 and 4453 are absent from the online pages and so from the data. Five numbers misprinted online (such as 1287 for 2187) are corrected by their place in the sequence.
 
-Two choices are Verchol's, not DEDR's, and are open for review:
+Two choices are Verchol's, not DEDR's:
 
-- **Branches.** DEDR lists languages south to north without naming branches. The extraction uses the usual four-way grouping, with Telugu, Gondi, Konḍa, Pengo, Manḍa, Kui and Kuwi as South-Central. Branch is recorded but not scored (D-06).
-- **What is a separate language.** Every DEDR siglum counts as one, including close relatives of Tamil such as Iruḷa and the Kuṟumba varieties. So Malayalam + Iruḷa gives tA = 1.0.
+- **Branches.** DEDR lists languages south to north without naming branches. The extraction uses the usual four-way grouping, with Telugu, Gondi, Konḍa, Pengo, Manḍa, Kui and Kuwi as South-Central. Branch is recorded but not scored (D-06). Open for review.
+- **What is a separate language.** Every DEDR siglum counts as one, including close relatives of Tamil such as Iruḷa and the Kuṟumba varieties. So Malayalam + Iruḷa gives tA = 1.0. Confirmed by the owner, 2026-12-23.
