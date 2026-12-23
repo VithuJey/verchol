@@ -22,8 +22,17 @@ def _key(form: str) -> str:
     return stem + ending if ending == "மை" else stem
 
 
+def _name(r: dict[str, Any]) -> str:
+    """Headword; the supplement numbers its homonyms afresh, so it is named."""
+    return r["headword"] + (" (supplement)" if r.get("supplement") else "")
+
+
 def _origin(r: dict[str, Any]) -> str:
     """The first origin as printed: "certain Sanskrit samudra"."""
+    if "origin" not in r:
+        if r.get("origin_unread"):
+            return "origin printed but unread"
+        return f"see {r['see']}" if "see" in r else "no origin given"
     head = r["origin"][0]
     more = " +" if r.get("compound") else ""
     return " ".join(x for x in (r["certainty"], head.get("language"), head.get("form")) if x) + more
@@ -43,8 +52,8 @@ class MtlLexicon:
                 and not head.get("id_suspect")
             ):
                 words = self.by_root.setdefault(_key(head["form"]), {}).setdefault(head["form"], [])
-                if r["headword"] not in words:
-                    words.append(r["headword"])
+                if _name(r) not in words:
+                    words.append(_name(r))
 
     @classmethod
     def load(cls, path: str | Path) -> MtlLexicon:
@@ -74,9 +83,7 @@ class MtlLexicon:
         for i in ev.inflections:
             word = word.removesuffix(i.strip("-"))
         about = tuple(
-            f"MTL:{r['headword']}: "
-            + (_origin(r) if "origin" in r else f"see {r['see']}" if "see" in r else "no origin given")
-            + (" [marked non-Tamil]" if r.get("non_tamil") else "")
+            f"MTL:{_name(r)}: {_origin(r)}" + (" [marked non-Tamil]" if r.get("non_tamil") else "")
             for r in self.find(word)
         ) or ("MTL_NOT_FOUND",)
         out = {}

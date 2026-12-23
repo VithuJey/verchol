@@ -16,6 +16,9 @@ Follows the Lexicon's front matter (pp. lvii-lxiii):
   combination with other words" (p. liv), kept as ``"non_tamil"``. The editors
   dropped it after page 506, so its absence means nothing from page 507 on.
 - A "<" after the origin gives the origin's own source: ``"also"``, "certain".
+- Site pages after 3928 are the supplement (S001-S423), kept as ``"supplement"``.
+  Homonym numbers start afresh there: its அ¹ is not the main part's அ¹.
+- ``"origin_unread"``: an origin is printed but could not be read.
 - What follows "1." holds for the first sense only; ``"sense_1_only"`` names it.
 """
 
@@ -29,6 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw" / "mtl"
+MAIN_PAGES = 3928
 OUT = ROOT / "data" / "mtl" / "mtl.jsonl"
 URL = "https://dsal.uchicago.edu/cgi-bin/app/tamil-lex_query.py?page={}"
 
@@ -43,7 +47,8 @@ LANGUAGES = {
     "T.": "Telugu", "Tib.": "Tibetan", "Tu.": "Tulu", "Turk.": "Turkish", "U.": "Urdu",
     # Not in the front matter's list, but printed. ("Spt.", once, for Spanish or
     # Portuguese, is left unread.)
-    "Braz.": "Brazilian", "Dutch.": "Dutch", "L.": "Latin", "Pers.": "Persian", "U": "Urdu",
+    "Braz.": "Brazilian", "Dutch.": "Dutch", "F.": "French", "L.": "Latin", "Pali": "Pali",
+    "Pāḷi.": "Pali", "Pers.": "Persian", "Person.": "Persian", "Sp.": "Spanish", "U": "Urdu",
 }
 
 LABEL = "|".join(re.escape(k) for k in sorted(LANGUAGES, key=len, reverse=True))
@@ -148,7 +153,7 @@ def word(text: str) -> str:
 
 
 def split_entries(page: str) -> list[str]:
-    return re.findall(r"<div>\s*((?:<span[^>]*>\s*)?\*?\s*<hw>.*?)\s*</div>", page, re.S)
+    return re.findall(r"<div>\s*(?:<c>[^<]*</c>\s*)?((?:<span[^>]*>\s*)?\*?\s*<hw>.*?)\s*</div>", page, re.S)
 
 
 def parse_entry(markup: str) -> dict | None:
@@ -177,6 +182,9 @@ def parse_entry(markup: str) -> dict | None:
         rec["see"] = word(see[1])
     elif gloss := first_gloss(body):
         rec["gloss"] = gloss
+        # Misprinted etymologies stay in the gloss; say so rather than "none given".
+        if "origin" not in rec and re.match(r"<|(?:prob|perh|cf|id)\b\.?", gloss):
+            rec["origin_unread"] = True
     return rec
 
 
@@ -230,14 +238,16 @@ def main() -> None:
             if rec is None:
                 bad.append((n, markup[:100]))
             else:
-                records.append({**rec, "url": URL.format(n)})
-    lost = resolve_ids(records)
+                records.append({**rec, **({"supplement": True} if n > MAIN_PAGES else {}), "url": URL.format(n)})
+    # "id." never reaches back from the supplement into the main part.
+    lost = sum(resolve_ids([r for r in records if r.get("supplement", False) == s]) for s in (False, True))
     OUT.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
     langs = Counter(r["origin"][0].get("language", "unresolved id.") for r in records if "origin" in r)
     print(f"{len(records)} entries -> {OUT.relative_to(ROOT)}; unreadable: {len(bad)}", *bad[:10], sep="\n  ")
     print(f"unresolved id.: {lost}")
     print("suspect id.:", sum(m.get("id_suspect", False) for r in records for m in r.get("origin", [])))
-    print("no origin given:", sum("origin" not in r for r in records))
+    print("origin printed but unread:", sum(r.get("origin_unread", False) for r in records))
+    print("no origin given:", sum("origin" not in r and "origin_unread" not in r for r in records))
     print("first origin by language:", dict(langs.most_common()))
 
 
