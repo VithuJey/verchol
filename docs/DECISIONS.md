@@ -125,9 +125,9 @@ The benchmarks give the root பொள் for both. The owner says (2026-12-23) 
 
 Taking 4452 as the root entry instead leaves the tag, queue and score of both benchmarks unchanged.
 
-## D-16 Agreed direction for the pipeline (owner, 2026-12-23; not built yet)
+## D-16 Agreed direction for the pipeline (owner, 2026-12-23; built in D-17)
 
-To be detailed in the plan review. The five gates and the benchmarks stay as they are until then.
+The five gates and the benchmarks stay as they are.
 
 - **DEDR decides first, then the Madras Tamil Lexicon.** The Lexicon is used where DEDR has nothing. Reason: the Lexicon labels words foreign that DEDR lists as Dravidian. Found in the data: மீன் "fish" from Sanskrit *mīna* (DEDR 4885), அனல் (327), தூள் (3283), ஈழம் (549, 550).
 - **Every decision names its source** (dictionary, entry, link), and more dictionaries can be added later.
@@ -135,3 +135,45 @@ To be detailed in the plan review. The five gates and the benchmarks stay as the
 - A Grantha letter marks a part as foreign, not as Sanskrit in particular.
 
 This replaces "report only" in D-14 once it is built. A spelling shared by different words is matched by meaning, never by spelling alone: பூசை is in DEDR only as "cat" (4355), which says nothing about பூசை "worship". Where the meaning does not settle it, the word goes to the owner for review.
+
+## D-17 How the pipeline decides (built 2026-12-23)
+
+`engine/verchol/origin.py`, from the plan the owner approved (`docs/PLAN.md`). It runs beside the gates and changes none of their results. The gates remain as extra notes on unclear words.
+
+Labels: `tamil`, `other_dravidian`, `foreign`, `hybrid`, `foreign_or_hybrid` (only the asterisk says so) and `unclear`. Every Lexicon entry behind a spelling is decided apart; a word gets one label only if they agree.
+
+**Approved by the owner**
+
+- DEDR first, by spelling and meaning, then the Lexicon's printed origin, its asterisk, a Grantha letter.
+- An entry with no origin at all, unstarred, up to page 506 of the main part: Tamil, citing the Lexicon.
+- Words from other Dravidian languages have their own label.
+- Unclear words go to the owner, listed by root, most used first.
+
+**Rules added while building, for the owner to confirm**
+
+1. *Same meaning* means that DEDR's gloss and the Lexicon's share a content word. If only a **later** meaning matches and the Lexicon prints a foreign origin for the entry, the two sources conflict and the word is `unclear`. மணி is one: the Lexicon has "gem" from Sanskrit *maṇi*, DEDR 4672 has "bell".
+2. An entry without an origin but with cognates in square brackets is Tamil. The Lexicon's preface says it gives these "for words of Dravidian origin". 383 entries rest on this alone.
+3. Only certain and probable origins count. Doubtful ones and mere comparisons settle nothing.
+4. A foreign root with a Tamil suffix or no second part stays foreign; a foreign and a Tamil (or other Dravidian) *word* together are a hybrid.
+5. A reference without a homonym number means the only noun, or the only verb, of that spelling (preface, item 20). If several remain and disagree, the ones sharing the entry's meaning are tried, then it is asked.
+6. A compound's later parts, which the Lexicon often leaves out, are read from its hyphens with the usual sandhi changes undone.
+7. A word called Tamil in a printed origin but without an entry in either dictionary is taken as Tamil on that statement.
+
+**Words the Lexicon does not list** are split into two listed words of at least four letters each (five without a joining letter), and labelled only if all such splits agree. Tested on 4,000 Lexicon compounds, this settled a quarter of them, and 96% of those agreed with the pipeline's own label. On words that are not compounds it rarely applies, but when it does it is wrong about one time in four. So these results carry the note "not listed: split into listed words".
+
+**Result on all 117,804 entries.** These are counts, not accuracy; accuracy needs the owner's test set.
+
+| Label | Entries | Prototype |
+| --- | --- | --- |
+| Tamil | 41,072 | 23,906 |
+| Foreign | 38,511 | 37,729 |
+| Hybrid | 11,570 | 7,497 |
+| Foreign or hybrid | 1,009 | 558 |
+| Other Dravidian | 558 | 474 |
+| Unclear | 25,084 (21%) | 47,640 (40%) |
+
+The 300 most used queue items stand behind about 7,000 of the 26,000 unsettled entries on their own.
+
+`check` marks 1,566 settled entries where DEDR has the spelling with a different meaning (`GET /origin/checks`).
+
+**Reviews** are appended to `data/reviews/origin.jsonl` with a reason, a reviewer and a date, and overrule both dictionaries. The last one on an item counts; `unclear` withdraws it. A review of a `part:` or `which:` item applies to every word waiting for it, so it is right only if the part is the same word in all of them.

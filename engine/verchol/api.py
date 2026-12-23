@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -11,6 +13,8 @@ from pydantic import BaseModel, Field
 from .dedr import DedrLexicon
 from .models import Queue
 from .mtl import MtlLexicon
+from .origin import OriginEngine
+from .reviews import ReviewLog
 from .store import QUEUE_A_STEPS, ReviewError, GraphStore
 
 app = FastAPI(title="Verchol review API", version="0.1.0")
@@ -31,6 +35,29 @@ def set_store(store: GraphStore) -> None:
     """Swap the store (tests, notebooks)."""
     global _store
     _store = store
+
+
+DATA = Path(__file__).resolve().parents[2] / "data"
+_origin: tuple[OriginEngine, ReviewLog] | None = None
+
+
+def get_origin() -> tuple[OriginEngine, ReviewLog]:
+    """Loaded on first use. VERCHOL_MORPH="" looks words up as written (no foma needed)."""
+    global _origin
+    if _origin is None:
+        env = os.environ
+        log = ReviewLog(env.get("VERCHOL_REVIEWS") or DATA / "reviews" / "origin.jsonl")
+        _origin = (OriginEngine.load(env.get("VERCHOL_DEDR") or DATA / "dedr", env.get("VERCHOL_MTL") or DATA / "mtl",
+                                     env.get("VERCHOL_MORPH", DATA / "thamizhi-morph") or None, log.read()), log)
+    return _origin
+
+
+class OriginReviewIn(BaseModel):
+    id: str
+    label: str
+    reason: str
+    reviewer: str
+    language: str = ""
 
 
 class StepIn(BaseModel):
@@ -150,3 +177,56 @@ def resolve(task_id: str, body: ResolveIn, store: GraphStore = Depends(get_store
         return store.resolve(task_id, body.reviewer, body.tag, body.lock_contested, body.note)
     except (KeyError, ValueError) as e:
         raise _err(e)
+
+
+# --- Tamil, foreign or hybrid (D-17) ---
+
+
+def _plain(x: Any) -> Any:
+    """Dataclass to JSON; sets become sorted lists so output is stable."""
+    if isinstance(x, dict):
+        return {k: _plain(v) for k, v in x.items()}
+    if isinstance(x, frozenset):
+        return sorted(x)
+    return [_plain(v) for v in x] if isinstance(x, (list, tuple)) else x
+
+
+@app.get("/origin/queue")
+def origin_queue(limit: int = 50, offset: int = 0, origin=Depends(get_origin)):
+    items = origin[0].queue()
+    return {"total": len(items), "items": [
+        {"id": k, "words": n, "examples": list(x)} for k, n, x in items[max(offset, 0) :][: max(limit, 0)]]}
+
+
+@app.get("/origin/question")
+def origin_question(id: str, origin=Depends(get_origin)):
+    try:
+        return _plain(asdict(origin[0].question(id)))
+    except KeyError as e:
+        raise _err(e)
+
+
+@app.get("/origin/checks")
+def origin_checks(limit: int = 50, offset: int = 0, origin=Depends(get_origin)):
+    items = origin[0].checks()
+    return {"total": len(items), "items": [_plain(asdict(s)) for s in items[max(offset, 0) :][: max(limit, 0)]]}
+
+
+@app.post("/origin/reviews")
+def origin_review(body: OriginReviewIn, origin=Depends(get_origin)):
+    engine, log = origin
+    if not engine.known(body.id):
+        raise HTTPException(404, f"Not found: {body.id}")
+    try:
+        record = log.add(body.id, body.label, body.reason, body.reviewer, body.language)
+    except ValueError as e:
+        raise _err(e)
+    engine.review(record)
+    return record
+
+
+@app.get("/origin/words/{word}")
+def origin_word(word: str, origin=Depends(get_origin)):
+    if not word.strip() or len(word.split()) != 1:
+        raise HTTPException(422, "One word at a time")
+    return _plain(asdict(origin[0].decide(word.strip())))

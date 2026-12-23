@@ -12,6 +12,8 @@ The owner, Vithu, is a frontend lead (React/Next.js/TypeScript) and a native Tam
 
 ```bash
 cd engine
+verchol origin எலிப்பாஷாணம்                       # Tamil, foreign or hybrid, and which source says so (needs foma)
+verchol queue --top 30                            # roots that settle the most unclear words
 pip install -e ".[dev]"
 pytest                                            # all tests must pass after every change
 verchol evaluate ../data/seed/benchmarks.jsonl    # prints tag/score/queue per word
@@ -28,6 +30,7 @@ VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload
 - `gates.py`: evidence to discrete gate scores. `classify.py`: weighted score, tie-breakers, edge cases, routing.
 - `config.py`: weights and thresholds from the theory brief v1.2. `neutral_mode` flag.
 - `dedr.py`, `translit.py`: Tier A cognate lookup in `data/dedr/` (D-12). `mtl.py`: Lexicon report for Gates 1 and 5 (D-14).
+- `origin.py`: Tamil/foreign/hybrid pipeline, DEDR first, then the Lexicon (D-16, D-17). Separate from the gates. `reviews.py`: the owner's decisions, append-only in `data/reviews/origin.jsonl`. `morph.py`: removes endings with ThamizhiMorph.
 - `store.py`: SQLite property graph (`schema.sql`), overrides log, review workflow. `api.py`: FastAPI. `cypher.py`, `cli.py`.
 - `engine/cypher/`: Neo4j schema and queue query templates. Keep them in step with `store.py`.
 - `data/seed/benchmarks.jsonl`: the six benchmark words. `docs/DECISIONS.md`: every rule the brief left open.
@@ -56,7 +59,7 @@ Store each source as JSONL under `data/<source>/`, one record per entry, with th
 
 ## Next tasks, in order
 
-The rest of this list is under review: see `docs/PLAN.md` and D-16. Do not build from it until Vithu approves the plan.
+`docs/PLAN.md` is approved and comes first: the word pipeline (`origin.py`, D-17) is built, the review page is next, then the extension.
 
 1. ~~**DEDR extraction**~~ Done: `data/dedr/dedr.jsonl`, rebuilt with `scripts/fetch_dsal.py dedr` then `scripts/extract_dedr.py`. Tier A looks cognates up by root (D-12, D-13).
 2. ~~**MTL extraction**~~ Done: `data/mtl/mtl.jsonl`, rebuilt with `scripts/fetch_dsal.py mtl` then `scripts/extract_mtl.py`. Reported, not scored (D-14).

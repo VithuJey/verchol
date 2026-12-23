@@ -1,0 +1,598 @@
+"""Is a word Tamil, foreign or hybrid, and which source says so? (DECISIONS.md D-16, D-17)
+
+Runs beside the five gates and changes nothing in them. For each Lexicon entry,
+the first source that answers decides:
+
+0. the owner's review;
+1. DEDR, matched by spelling *and* meaning;
+2. the Lexicon's printed origin, followed back to the last root, part by part;
+3. the Lexicon's asterisk on words of non-Tamil origin (pages 1-506);
+4. a Grantha letter: foreign, language not claimed.
+
+What no source settles is ``UNCLEAR`` and names what it waits for, so that one
+review of a root settles every word built on it.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections import Counter, defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from enum import Enum
+from pathlib import Path
+from typing import Any
+
+from .dedr import DedrLexicon, dedr_key
+from .morph import ThamizhiMorph
+from .mtl import MtlLexicon
+from .translit import translit
+
+LEXICON = "Madras Tamil Lexicon"
+LAST_STARRED_PAGE = 506  # Lexicon, plan of the work, I.3
+MAX_CHAIN = 12
+
+
+class Label(str, Enum):
+    TAMIL = "tamil"
+    DRAVIDIAN = "other_dravidian"  # from Telugu, Kannada..., alone or beside Tamil
+    FOREIGN = "foreign"
+    HYBRID = "hybrid"  # a foreign part and a Tamil (or Dravidian) one
+    FOREIGN_OR_HYBRID = "foreign_or_hybrid"  # only the asterisk says so
+    UNCLEAR = "unclear"
+
+
+DRAVIDIAN_LANGUAGES = {"Telugu", "Kannada", "Old Kannada", "Malayalam", "Tulu", "Kurukh", "Coorgee", "Gondi"}
+GRANTHA = re.compile("[ஜஶஷஸஹ]|க்ஷ")
+SETTLED = {Label.TAMIL, Label.DRAVIDIAN, Label.FOREIGN, Label.HYBRID}
+
+
+@dataclass(frozen=True)
+class Evidence:
+    source: str  # "DEDR", LEXICON, "Spelling", "Owner's review"
+    entry: str  # "4885", "மீன்²"
+    says: str
+    url: str = ""
+
+
+@dataclass(frozen=True)
+class Part:
+    form: str
+    label: Label
+    language: str = ""
+
+
+@dataclass(frozen=True)
+class Decision:
+    label: Label
+    evidence: tuple[Evidence, ...] = ()
+    language: str = ""  # of the foreign part, when a source names it
+    parts: tuple[Part, ...] = ()
+    waits_for: frozenset[str] = frozenset()  # entry ids, "part:<form>" or "which:<form>"
+    check: str = ""  # settled, but worth the owner's eye
+
+
+@dataclass(frozen=True)
+class Sense:
+    """One dictionary word behind a spelling."""
+
+    id: str
+    headword: str
+    gloss: str
+    decision: Decision
+
+
+@dataclass(frozen=True)
+class WordResult:
+    word: str
+    label: Label
+    senses: tuple[Sense, ...] = ()
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class Question:
+    """One thing the owner can settle, with what both dictionaries print about it."""
+
+    id: str
+    form: str
+    words: int  # unclear words that wait for it
+    examples: tuple[str, ...]
+    lexicon: tuple[Sense, ...]
+    dedr: tuple[Evidence, ...]
+
+
+@dataclass
+class _Entry:
+    id: str
+    r: dict[str, Any]
+    stem: str
+    number: str
+    verb: bool
+    page: int
+    meaning: frozenset[str] = field(default_factory=frozenset)  # of every sense
+    first: frozenset[str] = field(default_factory=frozenset)  # of the first
+
+
+# --- spelling ---------------------------------------------------------------
+
+_NUMBER = "¹²³⁴⁵⁶⁷⁸⁹⁰"
+
+
+def _head(form: str) -> tuple[str, str, bool]:
+    """Stem, homonym number, and whether it is a verb: "கட-த்தல்", "பூ²-", "செம்-மை"."""
+    form = re.sub(r"\([^)]*\)|\[[^\]]*\]|\s", "", form)
+    number = "".join(c for c in form if c in _NUMBER)
+    stem, hyphen, ending = re.sub(f"[{_NUMBER}]", "", form).partition("-")
+    if ending == "மை":
+        return stem + ending, number, False
+    return stem, number, bool(hyphen)
+
+
+def _roman(text: str) -> str:
+    return re.sub(r"[^\w\u0300-\u036f]", "", unicodedata.normalize("NFC", text))
+
+
+CONSONANT = re.compile(r"[^aāiīuūeēoōAĀIĪUŪEĒOŌ]")
+# Final letter before another word -> what it may stand for (reverse புணர்ச்சி).
+_FINALS = {"ṟ": "lṉ", "ṭ": "ḷṇ", "ṇ": "ḷ", "ṉ": "l", "ṅ": "m", "ñ": "m", "n": "m", "m": "ṉ"}
+_INITIALS = {"ṭ": "t", "ṟ": "t", "ṇ": "n", "ṉ": "n", "ñ": "n"}
+
+
+def _as_first(s: str) -> list[str]:
+    """Dictionary spellings a non-final part may stand for."""
+    out = [s, s + "m", s + "u", s + "mai"]
+    out += [s[:-1] + x for x in _FINALS.get(s[-1:], "")]
+    if len(s) > 3 and s[-1] == "u" and s[-2] == s[-3] and s[-2] in "ṭṟ":
+        out.append(s[:-2] + "u")  # vīṭṭu -> vīṭu
+    if len(s) > 3 and s[-1] == s[-2] and s[-1] in "ṭṟ":
+        out.append(s[:-1] + "u")  # vīṭṭ(-il) -> vīṭu
+    return out
+
+
+def _as_last(s: str) -> list[str]:
+    return [s] + ([_INITIALS[s[0]] + s[1:]] if s[:1] in _INITIALS else [])
+
+
+# --- meaning ----------------------------------------------------------------
+
+_GENERIC = set(
+    "the and with for from which that used its his her their who kind sort sp esp etc see also having being "
+    "made make become cause get give put take one any all not very other certain various like such person "
+    "thing things small large big great name term part state act use used way form especially applied fig "
+    "tree plant species variety common loc coll prob into upon than when where without are was has have "
+    "man people place id intr tr adj adv pple imper pron said denoting expr signifying".split()
+)
+
+
+def _meaning(*texts: str) -> frozenset[str]:
+    out = set()
+    for w in re.findall(r"[a-z]{3,}", " ".join(texts).lower()):
+        if w in _GENERIC:
+            continue
+        w = re.sub(r"(?<=[a-z]{3})(?:ness|ing|ed|es|s|ly)$", "", w)
+        out.add(re.sub(r"(.)\1$", r"\1", w).rstrip("e"))
+    return frozenset(out)
+
+
+# --- the engine -------------------------------------------------------------
+
+
+class OriginEngine:
+    def __init__(self, mtl: MtlLexicon, dedr: DedrLexicon, morph: ThamizhiMorph | None = None,
+                 reviews: Iterable[dict[str, Any]] = ()):
+        self.dedr, self.morph = dedr, morph
+        self.entries: list[_Entry] = []
+        self.by_id: dict[str, int] = {}
+        self.by_stem: dict[str, list[int]] = defaultdict(list)
+        self.by_roman: dict[str, list[int]] = defaultdict(list)
+        for r in mtl.records:
+            stem, number, verb = _head(r["headword"])
+            page = int(r.get("url", "").rpartition("=")[2] or 0)
+            key = f"mtl:{page}:{r['headword']}"
+            n = 2
+            while key in self.by_id:  # printed twice on a page
+                key = f"mtl:{page}:{r['headword']}#{n}"
+                n += 1
+            i = len(self.entries)
+            self.entries.append(_Entry(key, r, stem, number, verb, page,
+                                       _meaning(r.get("gloss", ""), r.get("more", "")),
+                                       _meaning(r.get("gloss", ""))))
+            self.by_id[key] = i
+            if re.match(r"(?:The )?[Cc]ompound of$", r.get("gloss", "")):
+                continue  # the name of a letter, not a word
+            self.by_stem[stem].append(i)
+            for roman in {_roman(r.get("translit", "")), translit(stem)}:
+                if roman:
+                    self.by_roman[roman].append(i)
+        self.dedr_meaning: dict[str, list[tuple[str, dict[str, Any], frozenset[str]]]] = defaultdict(list)
+        for n, e in dedr.entries.items():
+            tamil = [f for f in e["forms"] if f["language"] == "Tamil" and not f.get("doubtful")]
+            group = _meaning(*(f.get("gloss", "") for f in tamil))
+            for f in tamil:
+                own = _meaning(f.get("gloss", ""))
+                self.dedr_meaning[dedr_key(f["form"])].append((n, f, own or group))
+        self.reviews: dict[str, dict[str, Any]] = {}
+        self._done: dict[int, Decision] = {}
+        for review in reviews:
+            self.review(review)
+
+    @classmethod
+    def load(cls, dedr: str | Path, mtl: str | Path, morph: str | Path | None = None,
+             reviews: Iterable[dict[str, Any]] = ()) -> OriginEngine:
+        return cls(MtlLexicon.load(mtl), DedrLexicon.load(dedr), ThamizhiMorph(morph) if morph else None, reviews)
+
+    # ---------- public ----------
+
+    def review(self, review: dict[str, Any]) -> None:
+        """Take in one owner's decision. The last one on an id counts; ``unclear`` withdraws it."""
+        if Label(review["label"]) == Label.UNCLEAR:
+            self.reviews.pop(review["id"], None)
+        else:
+            self.reviews[review["id"]] = review
+        self._done.clear()
+
+    def _reviewed(self, key: str, name: str) -> Decision | None:
+        if not (r := self.reviews.get(key)):
+            return None
+        says = f"{r['reason']} ({r['reviewer']}, {r['date']})"
+        return Decision(Label(r["label"]), (Evidence("Owner's review", name, says),), r.get("language", ""))
+
+    def known(self, key: str) -> bool:
+        """Whether a review of this id can have an effect."""
+        kind, _, rest = key.partition(":")
+        return key in self.by_id if kind == "mtl" else kind in ("part", "which", "word") and bool(rest)
+
+    def decide(self, word: str) -> WordResult:
+        """Every dictionary word behind a spelling, inflected or not, and one label if they agree."""
+        found = list(self.by_stem.get(word, ()))
+        if self.morph:
+            for a in self.morph.analyse(word):
+                verb = a.features.startswith("verb")
+                hits = [i for i in self.by_stem.get(a.lemma, ()) if self.entries[i].verb == verb]
+                found += [i for i in hits if i not in found]
+        note = ""
+        if not found and self.morph:
+            for a in self.morph.guess(word):
+                found += [i for i in self.by_stem.get(a.lemma, ()) if not self.entries[i].verb and i not in found]
+                note = f"read as {a.lemma} + ending"
+                if found:
+                    break
+        if found:
+            senses = tuple(self._sense(i) for i in found)
+            labels = {s.decision.label for s in senses}
+            if len(labels) == 1:
+                return WordResult(word, labels.pop(), senses, note)
+            return WordResult(word, Label.UNCLEAR, senses, "the answer depends on the meaning")
+        return self._unlisted(word)
+
+    def decide_entry(self, entry_id: str) -> Decision:
+        return self._decide(self.by_id[entry_id])
+
+    def all(self) -> Iterable[Sense]:
+        return (self._sense(i) for i in range(len(self.entries)))
+
+    def queue(self) -> list[tuple[str, int, tuple[str, ...]]]:
+        """What unclear words wait for: (id, how many words, examples), most used first."""
+        count: Counter[str] = Counter()
+        examples: dict[str, list[str]] = defaultdict(list)
+        for i, e in enumerate(self.entries):
+            for key in self._decide(i).waits_for:
+                count[key] += 1
+                if len(examples[key]) < 5 and key != e.id:
+                    examples[key].append(e.r["headword"])
+        return [(k, n, tuple(examples[k])) for k, n in sorted(count.items(), key=lambda x: (-x[1], x[0]))]
+
+    def question(self, key: str) -> Question:
+        """Everything needed to answer one item of the queue."""
+        if not self.known(key):
+            raise KeyError(key)
+        kind, _, form = key.partition(":")
+        if kind == "mtl":
+            e = self.entries[self.by_id[key]]
+            form, roman, found = e.r["headword"], translit(e.stem), [self.by_id[key]]
+        elif kind == "part":
+            roman = form
+            found = next((f for s in (*_as_last(form), *_as_first(form)) if (f := self._lookup(s))), [])
+        else:
+            roman, found = translit(_head(form)[0]), self._targets(form)
+        waiting = [e.r["headword"] for i, e in enumerate(self.entries)
+                   if key in self._decide(i).waits_for and e.id != key]
+        return Question(key, form, len(waiting), tuple(waiting[:50]), tuple(self._sense(i) for i in found), tuple(
+            self._cite_dedr(n, f) for n, f, _ in self.dedr_meaning.get(dedr_key(roman), [])))
+
+    def checks(self) -> list[Sense]:
+        """Settled, but the two dictionaries may disagree."""
+        return [s for s in self.all() if s.decision.check]
+
+    # ---------- one entry ----------
+
+    def _cite_dedr(self, n: str, f: dict[str, Any]) -> Evidence:
+        return Evidence("DEDR", n, f"{f['form']}: {f.get('gloss', '')}", self.dedr.entries[n].get("url", ""))
+
+    def _sense(self, i: int) -> Sense:
+        e = self.entries[i]
+        return Sense(e.id, e.r["headword"], e.r.get("gloss", "") or f"see {e.r['see']}" if "see" in e.r
+                     else e.r.get("gloss", ""), self._decide(i))
+
+    def _decide(self, i: int, path: tuple[int, ...] = ()) -> Decision:
+        if i in self._done:
+            return self._done[i]
+        if i in path or len(path) >= MAX_CHAIN:
+            return Decision(Label.UNCLEAR, waits_for=frozenset({self.entries[i].id, "loop"}))
+        d = self._work_out(i, (*path, i))
+        if "loop" in d.waits_for:
+            if path:
+                return d  # depends on where the walk began: do not keep it
+            d = Decision(d.label, d.evidence, d.language, d.parts, d.waits_for - {"loop"}, d.check)
+        self._done[i] = d
+        return d
+
+    def _cite(self, e: _Entry, says: str) -> Evidence:
+        name = e.r["headword"] + (" (supplement)" if e.r.get("supplement") else "")
+        return Evidence(LEXICON, name, says, e.r.get("url", ""))
+
+    def _work_out(self, i: int, path: tuple[int, ...]) -> Decision:
+        e = self.entries[i]
+        if reviewed := self._reviewed(e.id, e.r["headword"]):
+            return reviewed
+        by_dedr, other_meaning = self._dedr(e)
+        if by_dedr:
+            return by_dedr
+        d = self._printed(e, i, path) or self._reference(e, i, path)
+        if d is None and "cognates" in e.r and "origin" not in e.r and not e.r.get("non_tamil"):
+            names = ", ".join(f"{c['language']} {c['form']}" for c in e.r["cognates"][:3])
+            d = Decision(Label.TAMIL, (self._cite(e, f"Dravidian cognates: {names}"),))
+        if d is None or d.label == Label.UNCLEAR:
+            d = self._asterisk(e, d) or d
+        if (d is None or d.label == Label.UNCLEAR) and not (d and d.parts) and GRANTHA.search(e.stem):
+            d = self._grantha(e.stem)
+        d = d or Decision(Label.UNCLEAR, waits_for=frozenset({e.id}))
+        if other_meaning and d.label in (Label.FOREIGN, Label.HYBRID):
+            d = Decision(d.label, d.evidence, d.language, d.parts, d.waits_for, other_meaning)
+        return d
+
+    def _dedr(self, e: _Entry) -> tuple[Decision | None, str]:
+        hits = self.dedr_meaning.get(dedr_key(translit(e.stem)), [])
+        same = [(n, f) for n, f, m in hits if m & e.first]
+        if not same:
+            same = [(n, f) for n, f, m in hits if m & e.meaning]
+            if same and self._printed_foreign(e.r):
+                # The Lexicon's word is a loan in its main meaning; only a later one is DEDR's.
+                n, f = same[0]
+                return Decision(Label.UNCLEAR, (
+                    self._cite(e, f"from {e.r['origin'][0]['language']} {e.r['origin'][0].get('form', '')}".strip()),
+                    self._cite_dedr(n, f)),
+                    waits_for=frozenset({e.id}),
+                    check="DEDR lists a later meaning, the Lexicon calls the main one a loan"), ""
+        if not same:
+            others = "; ".join(f"DEDR {n}: {f.get('gloss', 'no meaning given')}" for n, f, _ in hits[:3])
+            return None, f"DEDR has the spelling with another meaning: {others}" if hits else ""
+        native = [(n, f) for n, f in same if not self.dedr.entries[n].get("appendix")]
+        n, f = (native or same)[0]
+        record = self.dedr.entries[n]
+        says = f"{f['form']}: {f.get('gloss', '')}"
+        if not native:
+            says += " (appendix: Indo-Aryan or other non-Dravidian origin)"
+        elif note := record.get("indo_aryan_note"):
+            says += f" / {note}"
+        return Decision(Label.TAMIL if native else Label.FOREIGN,
+                        (Evidence("DEDR", n, says, record.get("url", "")),)), ""
+
+    @staticmethod
+    def _printed_foreign(r: dict[str, Any]) -> bool:
+        return r.get("certainty") in ("certain", "probable") and r["origin"][0].get("language") not in (
+            "Tamil", *DRAVIDIAN_LANGUAGES)
+
+    def _reference(self, e: _Entry, i: int, path: tuple[int, ...]) -> Decision | None:
+        """"See X": no derivation is given because the variant's holds (IV.4)."""
+        if "see" not in e.r or "origin" in e.r:
+            return None
+        found = [j for j in self._targets(e.r["see"]) if j != i]
+        if not found:
+            return None
+        d = self._agree(found, e, f"which:{e.r['see']}", path)
+        return Decision(d.label, (self._cite(e, f"see {e.r['see']}"), *d.evidence), d.language, d.parts, d.waits_for)
+
+    def _printed(self, e: _Entry, i: int, path: tuple[int, ...]) -> Decision | None:
+        r = e.r
+        if r.get("certainty") not in ("certain", "probable"):
+            return None
+        members = r["origin"]
+        # "< Pkt. x < Skt. y": the source's own source.
+        further = [a["origin"][0] for a in r.get("also", ()) if a["certainty"] == "certain"]
+        if len(members) == 1 and not r.get("compound") and further and further[-1].get("language") not in (
+            "Tamil", *DRAVIDIAN_LANGUAGES, None
+        ):
+            members = [further[-1]]
+        shown = " + ".join(" ".join(x for x in (m.get("language"), m.get("form")) if x) for m in r["origin"])
+        prob = "probably " if r["certainty"] == "probable" else ""
+        rest = " + …" if r.get("last_part_omitted") else ""
+        evidence = [self._cite(e, f"{prob}from {shown}{rest}")]
+        parts: list[Part] = []
+        waits: set[str] = set()
+
+        def add(form: str, d: Decision) -> None:
+            parts.append(Part(form, d.label, d.language))
+            evidence.extend(x for x in d.evidence if x not in evidence)
+            waits.update(d.waits_for)
+
+        for m in members:
+            language, form = m.get("language"), m.get("form", "")
+            if language == "Tamil" and m.get("particle"):
+                add(form, Decision(Label.TAMIL))
+            elif language == "Tamil":
+                found = [j for j in self._targets(form) if j != i]
+                if found:
+                    add(form, self._agree(found, e, f"which:{form}", path))
+                elif dedr := self.dedr_meaning.get(dedr_key(translit(_head(form)[0]))):
+                    n, f, _ = dedr[0]
+                    add(form, Decision(Label.TAMIL, (self._cite_dedr(n, f),))
+                        if len({x[0] for x in dedr}) == 1 and not self.dedr.entries[n].get("appendix")
+                        else Decision(Label.UNCLEAR, waits_for=frozenset({f"which:{form}"})))
+                else:  # no entry of its own; the Lexicon still calls it Tamil
+                    add(form, self._grantha(form) if GRANTHA.search(form) else Decision(Label.TAMIL))
+            elif language in DRAVIDIAN_LANGUAGES:
+                add(form, Decision(Label.DRAVIDIAN, language=language))
+            else:
+                add(form, Decision(Label.FOREIGN, language=language or ""))
+        if r.get("last_part_omitted"):
+            for form, found in self._omitted_parts(e, i):
+                if found:
+                    add(form, self._agree(found, e, f"part:{form}", path))
+                else:
+                    script = GRANTHA.search(e.stem) and re.search("[jśṣshš]", form)
+                    add(form, self._reviewed(f"part:{form}", form) or self._grantha(form) if script
+                        else self._reviewed(f"part:{form}", form) or Decision(Label.UNCLEAR, waits_for=frozenset({f"part:{form}"})))
+        return self._combine(parts, evidence, waits)
+
+    @staticmethod
+    def _combine(parts: list[Part], evidence: list[Evidence], waits: set[str]) -> Decision:
+        labels = {p.label for p in parts}
+        language = ", ".join(dict.fromkeys(p.language for p in parts if p.language))
+        native = labels & {Label.TAMIL, Label.DRAVIDIAN}
+        foreign = labels & {Label.FOREIGN, Label.FOREIGN_OR_HYBRID}
+        if Label.HYBRID in labels or (foreign and native):
+            label = Label.HYBRID  # whatever the remaining parts turn out to be
+        elif Label.UNCLEAR in labels:
+            label = Label.UNCLEAR
+        elif Label.FOREIGN_OR_HYBRID in labels:
+            label = Label.FOREIGN_OR_HYBRID
+        elif Label.FOREIGN in labels:
+            label = Label.FOREIGN
+        else:
+            label = Label.DRAVIDIAN if Label.DRAVIDIAN in labels else Label.TAMIL
+        return Decision(label, tuple(evidence), language, tuple(parts) if len(parts) > 1 else (),
+                        frozenset(waits) if label not in SETTLED else frozenset())
+
+    def _asterisk(self, e: _Entry, d: Decision | None) -> Decision | None:
+        if e.r.get("supplement") or not 0 < e.page <= LAST_STARRED_PAGE:
+            return None
+        before = d.evidence if d else ()
+        parts = d.parts if d else ()
+        if e.r.get("non_tamil"):
+            says = "marked with an asterisk: of non-Tamil origin, singly or in combination"
+            return Decision(Label.FOREIGN_OR_HYBRID, (*before, self._cite(e, says)), parts=parts,
+                            waits_for=(d.waits_for if d else None) or frozenset({e.id}))
+        if e.r.get("origin_unread") or "origin" in e.r:
+            return None  # accepted by the owner only where the Lexicon gives no origin (D-17)
+        says = f"no asterisk, which marks every non-Tamil word up to page {LAST_STARRED_PAGE}"
+        return Decision(Label.TAMIL, (*before, self._cite(e, says)), parts=parts)
+
+    @staticmethod
+    def _grantha(form: str) -> Decision:
+        letters = "".join(dict.fromkeys(GRANTHA.findall(form)))
+        return Decision(Label.FOREIGN, (Evidence("Spelling", form, f"Grantha letter {letters}".strip()),))
+
+    # ---------- finding entries ----------
+
+    def _targets(self, form: str) -> list[int]:
+        """Entries a printed reference may mean. Without a number it is the only noun, or the
+        only verb, of that spelling (Lexicon, I.20); the main part comes before the supplement."""
+        stem, number, verb = _head(form)
+        found = self.by_stem.get(stem, [])
+        for keep in (
+            lambda x: not number or x.number == number,
+            lambda x: x.verb == verb,
+            lambda x: not x.r.get("supplement"),
+        ):
+            found = [j for j in found if keep(self.entries[j])] or found
+        return found
+
+    def _agree(self, found: list[int], e: _Entry, question: str, path: tuple[int, ...]) -> Decision:
+        """One answer for several homonyms: they agree, or the meaning picks some that do."""
+        if reviewed := self._reviewed(question, question.partition(":")[2]):
+            return reviewed
+        for group in (found, [j for j in found if self.entries[j].meaning & e.meaning]):
+            decisions = [self._decide(j, path) for j in group]
+            labels = {d.label for d in decisions}
+            if len(labels) == 1:
+                first = decisions[0]
+                if first.label in SETTLED or len(group) == 1:
+                    return first
+        decisions = [self._decide(j, path) for j in found]
+        loop = {"loop"} if any("loop" in d.waits_for for d in decisions) else set()
+        waits = {question}
+        if len({d.label for d in decisions} - {Label.UNCLEAR}) == 1:
+            waits = {q for d in decisions for q in d.waits_for}  # the others agree: settle the unclear one
+        return Decision(Label.UNCLEAR, waits_for=frozenset(waits | loop))
+
+    def _omitted_parts(self, e: _Entry, i: int) -> list[tuple[str, list[int]]]:
+        """Parts after the printed ones, from the Lexicon's own hyphens: "eli-p-pāṣāṇam"."""
+        raw = [s for s in (_roman(x) for x in e.r.get("translit", "").strip("-").split("-")) if s]
+        parts = [s for s in raw if not (len(s) == 1 and CONSONANT.match(s))]
+        printed = [m for m in e.r["origin"] if "form" in m]
+        for m in printed:  # drop what the printed members already cover
+            want = translit(_head(m["form"])[0]) if m.get("language") == "Tamil" else None
+            for k in range(1, len(parts)):
+                if want and want in _as_first("".join(parts[:k])):
+                    parts = parts[k:]
+                    break
+            else:
+                parts = parts[1:]
+        out: list[tuple[str, list[int]]] = []
+        at = 0
+        while at < len(parts):
+            for end in range(len(parts), at, -1):
+                form = "".join(parts[at:end])
+                last = end == len(parts)
+                spellings = _as_last(form) if last else [y for x in _as_last(form) for y in _as_first(x)]
+                found = next((f for s in spellings if (f := self._lookup(s, i, last and e.verb))), [])
+                if found:
+                    break
+            out.append((form, found))
+            at = end
+        return out
+
+    def _lookup(self, roman: str, i: int = -1, verb: bool = False) -> list[int]:
+        """Entries of a spelling. Nouns and verbs both count unless a verb is called for:
+        in இடைசுருங்குபறை, சுருங்கு is "to shrink", not the noun from Sanskrit."""
+        found = [j for j in self.by_roman.get(roman, ()) if j != i]
+        if verb:
+            found = [j for j in found if self.entries[j].verb] or found
+        return [j for j in found if not self.entries[j].r.get("supplement")] or found
+
+    # ---------- words the Lexicon does not list ----------
+
+    def _unlisted(self, word: str) -> WordResult:
+        if d := self._reviewed(f"word:{word}", word):
+            return WordResult(word, d.label, (Sense(f"word:{word}", word, "", d),))
+        hits = {n: f for n, f, _ in self.dedr_meaning.get(dedr_key(translit(word)), [])}
+        if hits and not any(self.dedr.entries[n].get("appendix") for n in hits):
+            d = Decision(Label.TAMIL, tuple(self._cite_dedr(n, f) for n, f in hits.items()))
+            return WordResult(word, d.label, (Sense(f"word:{word}", word, "", d),), "matched by spelling only")
+        splits = self._splits(word)
+        labels = {d.label for d in splits}
+        if len(labels) == 1 and labels <= SETTLED:
+            return WordResult(word, splits[0].label, (Sense(f"word:{word}", word, "", splits[0]),),
+                              "not listed: split into listed words")
+        d = self._grantha(word) if GRANTHA.search(word) else Decision(
+            Label.UNCLEAR, waits_for=frozenset({f"word:{word}"}))
+        return WordResult(word, d.label, (Sense(f"word:{word}", word, "", d),), "in neither dictionary")
+
+    def _splits(self, word: str) -> list[Decision]:
+        """Two listed words with a joining letter or none; only the most even splits.
+
+        Shorter parts match by accident too often; how far this can be trusted is in D-17.
+        """
+        w = translit(word)
+        out: list[tuple[int, Decision]] = []
+        for k in range(3, len(w) - 2):
+            for cut in {k, k + 1}:
+                a, b = w[:k], w[cut:]
+                if cut > k and not (w[k] in "yv" and not CONSONANT.match(a[-1]) or w[k] in "kctp" and b[:1] == w[k]):
+                    continue
+                if min(len(a), len(b)) < (5 if cut == k else 4):
+                    continue
+                left = next((f for s in _as_first(a) if (f := self._lookup(s))), [])
+                right = next((f for s in _as_last(b) if (f := self._lookup(s))), [])
+                if left and right:
+                    blank = _Entry("", {}, word, "", False, 0)
+                    ds = [self._agree(left, blank, f"part:{a}", ()), self._agree(right, blank, f"part:{b}", ())]
+                    names = [self.entries[x[0]].stem for x in (left, right)]
+                    out.append((min(len(a), len(b)), self._combine(
+                        [Part(n, d.label, d.language) for n, d in zip(names, ds, strict=True)],
+                        [x for d in ds for x in d.evidence], {q for d in ds for q in d.waits_for})))
+        best = max((n for n, _ in out), default=0)
+        return [d for n, d in out if n == best]

@@ -40,6 +40,7 @@ def _origin(r: dict[str, Any]) -> str:
 
 class MtlLexicon:
     def __init__(self, records: list[dict[str, Any]]):
+        self.records = records
         self.by_word: dict[str, list[dict[str, Any]]] = {}
         self.by_root: dict[str, dict[str, list[str]]] = {}
         for r in records:

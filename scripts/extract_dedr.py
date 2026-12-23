@@ -254,6 +254,7 @@ def parse(markup: str) -> tuple[list[dict], str]:
             else:
                 gloss(text)
         elif bold:
+            unglossed = [f for f in glossing if not tidy(f.get("gloss", ""))]
             glossing = []
             note = re.search(r"\s/\s", text) if re.search(r"\s/\s+(?:Cf\.|Skt\.)", text) else None
             if note:
@@ -267,6 +268,7 @@ def parse(markup: str) -> tuple[list[dict], str]:
                 doubtful_lang = bool(DOUBT.search(text[: m.start()] or prev))
                 doubtful_form = cross_ref = False
             add(text[pos:])
+            glossing = glossing or unglossed  # "maruntu (in cpds. maruttu-) medicine"
             if note:
                 break
         else:

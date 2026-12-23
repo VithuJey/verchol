@@ -1,6 +1,6 @@
-# Pipeline plan, for review
+# Pipeline plan
 
-Status: **proposal, 2026-12-23**. Nothing here is built. It turns the owner's rules (D-16) into steps, and lists what still needs a decision.
+Status: **approved by the owner, 2026-12-23**, with the four proposals as written. Items 1 and 2 of the order of work are built; the exact rules are in D-17. The trial figures below are the prototype's and are kept for comparison.
 
 ## Goal
 
@@ -56,7 +56,7 @@ A throwaway prototype, not checked against known answers yet.
 
 So the review queue should list **roots, most used first**, not words.
 
-## Decisions needed
+## Decisions (all four proposals accepted)
 
 1. **Words with no origin in the Lexicon.** Up to page 506 the editors starred every non-Tamil word, so an unstarred one is Tamil in their view (675 entries). Proposal: accept that, citing the Lexicon. After page 506 silence proves nothing, so those stay unclear.
 2. **Words from Telugu, Kannada and other Dravidian languages.** Proposal: a label of their own, since they are neither Tamil nor Indo-Aryan.
@@ -65,8 +65,8 @@ So the review queue should list **roots, most used first**, not words.
 
 ## Order of work
 
-1. Build steps 1-5 beside the gates, without changing any existing result.
-2. Improve compound splitting and matching by meaning.
+1. ~~Build steps 1-5 beside the gates, without changing any existing result.~~ Done.
+2. ~~Improve compound splitting and matching by meaning.~~ Done: unclear went from 40% to 21%.
 3. Measure against the owner's test set of 30-50 words. **Until that exists, no accuracy figure can be given.**
 4. Review page (Next.js): roots by number of words, evidence from both dictionaries, one click to decide.
 5. Chrome extension: highlights by label, source shown on hover.

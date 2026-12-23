@@ -9,7 +9,10 @@ Follows the Lexicon's front matter (pp. lvii-lxiii):
 - "id." repeats the last origin given. Where entries without an origin stand in
   between, the member is marked ``"id_gap"``. Reduplications and "cf." are passed
   over, as the editors do. ``"id_suspect"``: the first letters do not match.
-- "+" joins compound members; members after the first are often left out.
+- ``"particle"``: the member is a grammatical ending, "ஆ neg.", not a word.
+- "+" joins compound members; members after the first are often left out:
+  ``"last_part_omitted"``.
+- ``"more"`` is the English of the senses after the first.
 - The origin is the immediate source, not the ultimate one.
 - Dravidian cognates stand in square brackets.
 - An asterisk marks "words of non-Tamil origin, used either singly or in
@@ -53,7 +56,7 @@ LANGUAGES = {
 
 LABEL = "|".join(re.escape(k) for k in sorted(LANGUAGES, key=len, reverse=True))
 MARKS = {"<": "certain", "prob.": "probable", "perh.": "doubtful", "cf.": "compare"}
-DERIVED = r"fem\. of|caus\. of|[Rr]edupl\. of|(?:Dial\. )?[Vv]ar\. of|[Cc]orr\. of|[Cc]ontrac\. of|neg\. of"
+DERIVED = (r"[Ff]em\. of|[Cc]aus\. of|[Rr]edupl\. of|(?:Dial\. )?[Vv]ar\. of|[Cc]orr\. of|[Cc]ontrac\. of|[Nn]eg\. of")
 TAG_SAFE_LT = r"<(?!/?(?:tam|i|t|pos|smallcap|sup|super|sub|b)>)"
 RELATION = re.compile(rf"\s*(?:({TAG_SAFE_LT}|prob\.|perh\.|cf\.)\s*(?:{TAG_SAFE_LT}\s*)?({DERIVED})?\s*|({DERIVED})\s*)")
 MEMBER = re.compile(
@@ -63,6 +66,7 @@ MEMBER = re.compile(
 BRACKET = re.compile(r"\s*\[((?:[^\[\]])*)\]\.?")
 COGNATE = re.compile(rf"(?P<labels>(?:(?:{LABEL})\s*)+)<i>(?P<form>[^<]*)</i>")
 AFTER_MEMBER = re.compile(r"\s*(?:neg\.|<i>neg</i>\.|suff\.|part\.|pref\.|pl\.)")
+PARTICLE = re.compile(r"neg|suff|part")
 POS = re.compile(
     r"<i>(?:<pos>)?((?:\d+ ?)?(?:n|v|adv|adj|int|pron|part|conj)\b[^<]*|(?<=<pos>)[^<]*)(?:</pos>)?</i>\.?\s*"
 )
@@ -120,12 +124,16 @@ def parse_origin(text: str) -> tuple[dict, str]:
             rest = rest[n.end() :]
             if a := AFTER_MEMBER.match(rest):
                 rest = rest[a.end() :]
+                if PARTICLE.search(a[0]):
+                    members[-1]["particle"] = True
             plus = re.match(r"\s*\.?\s*\+", rest)
             if not plus:
                 break
             if "origin" not in out:
                 out["compound"] = True
             rest = rest[plus.end() :]
+            if "origin" not in out and not MEMBER.match(rest):
+                out["last_part_omitted"] = True
         if not members:
             return out, text
         certainty = MARKS[m[1]] if m and m[1] else "certain"
@@ -150,6 +158,16 @@ def first_gloss(text: str) -> str:
 def word(text: str) -> str:
     """A referenced Tamil word, without the source or quotation run on after it."""
     return clean(re.split(r"\.\s|\s\(", text.strip(), maxsplit=1)[0])
+
+
+def later_glosses(text: str) -> str:
+    """English of the senses after the first, for telling homonyms apart."""
+    found = []
+    for part in re.split(r"\s(?:\d+\.|—)\s", text)[1:]:
+        english = clean(re.sub(r"<i><?[^<]*>?</i>\.?", " ", part.split("<tam>", 1)[0]))
+        if re.search(r"[a-z]{3}", english) and english != "See":
+            found.append(english)
+    return "; ".join(found)
 
 
 def split_entries(page: str) -> list[str]:
@@ -185,6 +203,8 @@ def parse_entry(markup: str) -> dict | None:
         # Misprinted etymologies stay in the gloss; say so rather than "none given".
         if "origin" not in rec and re.match(r"<|(?:prob|perh|cf|id)\b\.?", gloss):
             rec["origin_unread"] = True
+        if (more := later_glosses(re.sub(r"^\s*1\.\s", "", body))) and more != gloss:
+            rec["more"] = more
     return rec
 
 

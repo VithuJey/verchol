@@ -1,0 +1,164 @@
+"""Tamil, foreign or hybrid (D-17). Records are made up, except in the last test."""
+
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from verchol import api
+from verchol.dedr import DedrLexicon
+from verchol.mtl import MtlLexicon
+from verchol.origin import Label, OriginEngine
+from verchol.reviews import ReviewLog
+from verchol.translit import translit
+
+DATA = Path(__file__).resolve().parents[2] / "data"
+
+
+def rec(head, gloss, language=None, form="", page=900, certainty="certain", **more):
+    out = {"headword": head, "translit": translit(head.split("-")[0].rstrip("¹²³")), "gloss": gloss,
+           "url": f"https://x/?page={page}", **more}
+    if language:
+        out |= {"certainty": certainty, "origin": [{"language": language, "form": form}]}
+    return out
+
+
+def tamil(form, gloss, entry="1", **more):
+    return {"entry": entry, "url": "u", "forms": [{"language": "Tamil", "form": form, "gloss": gloss}], **more}
+
+
+def engine(records, dedr=(), reviews=()):
+    return OriginEngine(MtlLexicon(records), DedrLexicon(list(dedr)), None, reviews)
+
+
+COMPOUND = rec("எலிமருந்து", "Ratsbane", "Tamil", "எலி", translit="eli-maruntu", compound=True, last_part_omitted=True)
+
+
+def test_dedr_decides_before_the_lexicon():
+    r = engine([rec("மீன்", "Fish", "Sanskrit", "mīna")], [tamil("mīṉ", "fish", "4885")]).decide("மீன்")
+    assert r.label == Label.TAMIL
+    assert [(e.source, e.entry) for e in r.senses[0].decision.evidence] == [("DEDR", "4885")]
+
+
+def test_same_spelling_with_another_meaning_goes_to_the_lexicon_and_is_flagged():
+    r = engine([rec("பூசை¹", "Cat"), rec("பூசை²", "Worship", "Sanskrit", "pūjā")], [tamil("pūcai", "cat")]).decide("பூசை")
+    assert [s.decision.label for s in r.senses] == [Label.TAMIL, Label.FOREIGN]
+    assert (r.label, r.senses[1].decision.language) == (Label.UNCLEAR, "Sanskrit")
+    assert "another meaning" in r.senses[1].decision.check
+
+
+def test_later_meaning_does_not_overrule_a_loan():
+    d = engine([rec("மணி", "Gem", "Sanskrit", "maṇi", more="Bell")], [tamil("maṇi", "bell")]).decide("மணி").senses[0].decision
+    assert (d.label, len(d.evidence)) == (Label.UNCLEAR, 2)
+
+
+def test_dedr_appendix_is_foreign():
+    e = engine([rec("அகடு", "Trick")], [tamil("akaṭu", "trick", "App. 1", appendix=True)])
+    assert e.decide("அகடு").label == Label.FOREIGN
+
+
+def test_origin_is_followed_to_the_last_root():
+    e = engine([rec("காலம்", "Time", "Sanskrit", "kāla"), rec("காலை", "Morning", "Tamil", "காலம்")])
+    d = e.decide("காலை").senses[0].decision
+    assert (d.label, d.language, len(d.evidence)) == (Label.FOREIGN, "Sanskrit", 2)
+
+
+@pytest.mark.parametrize("second, label", [
+    (rec("மருந்து", "Poison", "Sanskrit", "x"), Label.HYBRID),
+    (rec("மருந்து", "Poison", "Telugu", "x"), Label.DRAVIDIAN),
+    (rec("மருந்து", "Poison", cognates=[{"language": "Kannada", "form": "x"}]), Label.TAMIL),
+    (rec("மருந்து", "Poison", "Sanskrit", "x", certainty="compare"), Label.UNCLEAR),
+    (rec("வேறு", "Other"), Label.UNCLEAR),
+])
+def test_compound_parts_are_combined(second, label):
+    d = engine([COMPOUND, second], [tamil("eli", "rat")]).decide("எலிமருந்து").senses[0].decision
+    assert [p.form for p in d.parts] == ["எலி", "maruntu"]
+    assert d.label == label
+
+
+def test_doubtful_origin_settles_nothing():
+    assert engine([rec("அகம்", "House", "Sanskrit", "x", certainty="doubtful")]).decide("அகம்").label == Label.UNCLEAR
+
+
+def test_unnumbered_reference_to_disagreeing_homonyms_is_asked():
+    e = engine([rec("அக¹", "House", cognates=[{"language": "Kannada", "form": "x"}]), rec("அக²", "Sin", "Sanskrit", "x"),
+                rec("அகவை", "Age", "Tamil", "அக")])
+    assert e.decide("அகவை").senses[0].decision.waits_for == {"which:அக"}
+
+
+@pytest.mark.parametrize("record, label", [
+    (rec("அகம்", "House", page=506), Label.TAMIL),
+    (rec("அகம்", "House", page=507), Label.UNCLEAR),
+    (rec("அகம்", "House", page=506, supplement=True), Label.UNCLEAR),
+    (rec("அகம்", "House", "Sanskrit", "x", page=5, certainty="compare"), Label.UNCLEAR),
+    (rec("அகம்", "House", page=5, non_tamil=True), Label.FOREIGN_OR_HYBRID),
+    (rec("ஜகம்", "House"), Label.FOREIGN),
+])
+def test_asterisk_and_grantha(record, label):
+    word = record["headword"]
+    assert engine([record]).decide(word).label == label
+
+
+def test_unprinted_part_may_be_a_verb():
+    records = [COMPOUND, rec("மருந்து¹-தல்", "To shrink", cognates=[{"language": "Kannada", "form": "x"}]),
+               rec("மருந்து²", "Tunnel", "Sanskrit", "x")]
+    d = engine(records, [tamil("eli", "rat")]).decide("எலிமருந்து").senses[0].decision
+    assert (d.label, d.waits_for) == (Label.UNCLEAR, {"part:maruntu"})
+
+
+def test_loop_ends():
+    e = engine([rec("அகம்", "House", "Tamil", "அகல்"), rec("அகல்", "Width", "Tamil", "அகம்")])
+    assert {s.decision.label for s in e.all()} == {Label.UNCLEAR}
+
+
+def test_one_review_settles_every_word_that_waits_for_the_root():
+    e = engine([rec("அகம்", "House"), rec("அகத்தி", "A", "Tamil", "அகம்"), rec("அகலி", "B", "Tamil", "அகம்")])
+    (key, words, _), *rest = e.queue()
+    assert (words, rest) == (3, [])
+    assert e.question(key).examples == ("அகத்தி", "அகலி")
+    review = {"id": key, "label": "tamil", "reason": "known root", "reviewer": "V", "date": "2026-12-23"}
+    e.review(review)
+    assert e.queue() == [] and e.decide("அகலி").senses[0].decision.evidence[-1].source == "Owner's review"
+    e.review({**review, "label": "unclear"})
+    assert len(e.queue()) == 1
+
+
+def test_unknown_word():
+    assert engine([rec("அகம்", "House")]).decide("கககக").label == Label.UNCLEAR
+
+
+def test_api_review_is_appended(tmp_path):
+    log = ReviewLog(tmp_path / "r" / "origin.jsonl")
+    e = engine([rec("அகம்", "House"), rec("அகத்தி", "A", "Tamil", "அகம்")])
+    api.app.dependency_overrides[api.get_origin] = lambda: (e, log)
+    try:
+        c = TestClient(api.app)
+        item = c.get("/origin/queue").json()["items"][0]
+        assert c.get("/origin/question", params={"id": item["id"]}).json()["form"] == "அகம்"
+        body = {"id": item["id"], "label": "tamil", "reason": "x", "reviewer": "V"}
+        assert c.post("/origin/reviews", json={**body, "id": "mtl:0:x"}).status_code == 404
+        assert c.post("/origin/reviews", json={**body, "reason": " "}).status_code == 422
+        assert c.post("/origin/reviews", json={**body, "label": "foreign_or_hybrid"}).status_code == 422
+        assert c.post("/origin/reviews", json=body).status_code == 200
+        assert c.get("/origin/words/அகத்தி").json()["label"] == "tamil"
+        assert c.get("/origin/words/அ ஆ").status_code == 422
+        assert c.get("/origin/checks").json()["total"] == 0
+    finally:
+        api.app.dependency_overrides.clear()
+    assert [json.loads(x)["label"] for x in log.path.read_text().splitlines()] == ["tamil"]
+
+
+@pytest.fixture(scope="module")
+def real():
+    return OriginEngine.load(DATA / "dedr", DATA / "mtl")
+
+
+@pytest.mark.parametrize("word, label, source", [
+    ("மீன்", Label.TAMIL, "DEDR"), ("அனல்", Label.TAMIL, "DEDR"), ("ஈழம்", Label.TAMIL, "DEDR"),
+    ("காலம்", Label.FOREIGN, "Madras Tamil Lexicon"), ("உலகம்", Label.FOREIGN, "Madras Tamil Lexicon"),
+    ("எலிப்பாஷாணம்", Label.HYBRID, "Madras Tamil Lexicon"),
+])
+def test_words_discussed_with_the_owner(real, word, label, source):
+    r = real.decide(word)
+    assert (r.label, r.senses[0].decision.evidence[0].source) == (label, source)

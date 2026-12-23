@@ -1,9 +1,10 @@
-"""Command line: verchol evaluate | ingest | export-cypher"""
+"""Command line: verchol origin | queue | review | evaluate | ingest | export-cypher"""
 
 from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from .classify import evaluate
 from .config import BRIEF_LITERAL_CONFIG, DEFAULT_CONFIG
@@ -11,7 +12,11 @@ from .cypher import export_cypher
 from .dedr import DedrLexicon
 from .ingest import load_jsonl
 from .mtl import MtlLexicon
+from .origin import OriginEngine
+from .reviews import ReviewLog
 from .store import GraphStore
+
+DATA = Path(__file__).resolve().parents[2] / "data"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -27,7 +32,23 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--db", default="verchol.db")
     x = sub.add_parser("export-cypher", help="print the graph as Cypher MERGE statements")
     x.add_argument("--db", default="verchol.db")
+    o = sub.add_parser("origin", help="Tamil, foreign or hybrid, and which source says so")
+    o.add_argument("words", nargs="+")
+    q = sub.add_parser("queue", help="what unclear words wait for, most used first")
+    q.add_argument("--top", type=int, default=30)
+    r = sub.add_parser("review", help="record a decision on an item of the queue")
+    r.add_argument("id")
+    r.add_argument("label", help="tamil, other_dravidian, foreign, hybrid; unclear withdraws a decision")
+    r.add_argument("--reason", required=True)
+    r.add_argument("--reviewer", required=True)
+    r.add_argument("--language", default="")
+    for s in (o, q, r):
+        s.add_argument("--data", type=Path, default=DATA, help="directory holding dedr/, mtl/, thamizhi-morph/")
+        s.add_argument("--reviews", type=Path, help="default: <data>/reviews/origin.jsonl")
+    o.add_argument("--no-morph", action="store_true", help="look words up as written; does not need foma")
     a = p.parse_args(argv)
+    if a.cmd in ("origin", "queue", "review"):
+        return _origin(a)
     cfg = BRIEF_LITERAL_CONFIG if a.literal else DEFAULT_CONFIG
 
     dedr = DedrLexicon.load(a.dedr) if a.dedr else None
@@ -56,6 +77,41 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Ingested {n} lexemes into {a.db}")
     elif a.cmd == "export-cypher":
         sys.stdout.write(export_cypher(GraphStore(a.db, cfg)))
+    return 0
+
+
+def _origin(a: argparse.Namespace) -> int:
+    log = ReviewLog(a.reviews or a.data / "reviews" / "origin.jsonl")
+    morph = a.data / "thamizhi-morph" if a.cmd == "origin" and not a.no_morph else None
+    engine = OriginEngine.load(a.dedr or a.data / "dedr", a.mtl or a.data / "mtl", morph, log.read())
+    if a.cmd == "review":
+        if not engine.known(a.id):
+            print(f"no such item: {a.id}", file=sys.stderr)
+            return 1
+        try:
+            print(log.add(a.id, a.label, a.reason, a.reviewer, a.language))
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
+    elif a.cmd == "queue":
+        for key, n, examples in engine.queue()[: a.top]:
+            print(f"{n:>5}  {key:<34} {', '.join(examples)}")
+    else:
+        for word in a.words:
+            result = engine.decide(word)
+            print(f"{word}: {result.label.value}" + (f"  ({result.note})" if result.note else ""))
+            for s in result.senses:
+                d = s.decision
+                language = f" [{d.language}]" if d.language else ""
+                print(f"  {s.headword} \"{s.gloss}\": {d.label.value}{language}")
+                if d.parts:
+                    print("    parts: " + " + ".join(f"{x.form} ({x.label.value})" for x in d.parts))
+                for x in d.evidence:
+                    print(f"    {x.source} {x.entry}: {x.says}" + (f"  {x.url}" if x.url else ""))
+                if d.waits_for:
+                    print("    waits for: " + ", ".join(sorted(d.waits_for)))
+                if d.check:
+                    print(f"    check: {d.check}")
     return 0
 
 

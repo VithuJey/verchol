@@ -2,7 +2,7 @@
 
 *"Root word"*
 
-Verchol is an etymological engine for Tamil. For each word, it works out the root and suffixes, scores the evidence that the word is native Dravidian or borrowed from Sanskrit or Pali, and sends uncertain words to a human reviewer. Every score can be traced back to a cited source.
+Verchol is an etymological engine for Tamil. For any word it answers: is it **Tamil, foreign or hybrid, and which source says so**? What the sources don't settle goes to a human reviewer.
 
 It has two parts:
 
@@ -10,6 +10,27 @@ It has two parts:
 - **`extension/`**: a Chrome extension that highlights loanwords in Tamil web pages, using the lexicon the engine builds. Status: not started.
 
 ## How it decides
+
+1. Remove endings: காலத்தில் → காலம்.
+2. Split a compound into its parts: எலிப்பாஷாணம் → எலி + பாஷாணம்.
+3. Look each part up, stopping at the first source that answers: DEDR (spelling and meaning), then the Madras Tamil Lexicon's printed origin, its asterisk on non-Tamil words, and last a Grantha letter.
+4. Combine: all Tamil, all foreign, or some of each (hybrid). If a part is unsettled, the word is unclear and its root joins the review queue.
+
+```
+$ verchol origin எலிப்பாஷாணம்
+எலிப்பாஷாணம்: hybrid
+  எலிப்பாஷாணம் "Ratsbane, white arsenic, Acidum arseniosum": hybrid [Sanskrit]
+    parts: எலி¹ (tamil) + pāṣāṇam (foreign)
+    Madras Tamil Lexicon எலிப்பாஷாணம்: probably from Tamil எலி¹ + …
+    DEDR 833: eli: rat, bandicoot
+    Madras Tamil Lexicon பாஷாணம்: from Sanskrit pāṣāṇa
+```
+
+(Links left out here.) The rules are in [D-17](docs/DECISIONS.md). Accuracy has not been measured yet; that needs a test set of words with known answers.
+
+## The five gates
+
+An earlier, separate scoring of the same question, kept as extra notes on unclear words.
 
 Each word is split into a root and suffixes, `w → ⟨r, σ⟩`. A word can have several ranked splits. Each split then goes through five gates:
 
@@ -43,8 +64,11 @@ The evidence behind these six words is taken from the theory brief and has not y
 ```bash
 cd engine
 pip install -e ".[dev]"
-pytest                                            # 28 tests
-verchol evaluate ../data/seed/benchmarks.jsonl    # score the benchmark words
+pytest                                            # run the tests
+verchol origin எலிப்பாஷாணம் காலத்தில்              # needs foma's flookup; --no-morph does without
+verchol queue --top 30                            # roots that settle the most unclear words
+verchol review <id> tamil --reason "…" --reviewer <name>
+verchol evaluate ../data/seed/benchmarks.jsonl    # score the benchmark words with the five gates
 verchol ingest ../data/seed/benchmarks.jsonl --db verchol.db
 verchol export-cypher --db verchol.db > graph.cypher
 VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload   # review API at /docs
@@ -68,21 +92,20 @@ If two reviewers give different tags, the word is locked as `CONTESTED_ORIGIN` a
 
 ```
 engine/
-  verchol/      models, gates, classify (rules), store (SQLite graph), api, cli, cypher export
+  verchol/      origin (Tamil, foreign or hybrid), mtl, dedr, morph (lookups), reviews,
+                models, gates, classify (rules), store (SQLite graph), api, cli, cypher export
   cypher/       Neo4j/Memgraph schema and queue query templates
   tests/        benchmarks TC-01–06, edge cases EC-G5-01–05, tie-breakers, store and API
 data/seed/      benchmarks.jsonl, the six benchmark words with cited evidence
-docs/           DECISIONS.md
+data/           dedr, mtl, thamizhi-morph: extracted dictionaries and morphology models
+scripts/        fetch and extract the dictionaries
+docs/           PLAN.md, DECISIONS.md
 extension/      Chrome extension (not started)
 ```
 
 ## Roadmap
 
-- Extract DEDR and Madras Tamil Lexicon entries into `data/` and replace the brief's claims with cited entries
-- Generate root and suffix candidates: ThamizhiMorph for inflections, plus rules for derivational suffixes
-- Add a Sangam corpus lookup for Gate 4
-- Build a minimal review UI on top of the API
-- Build the extension, reading tags from the engine's lexicon
+See [docs/PLAN.md](docs/PLAN.md). Next: measure against a test set, a review page on top of the API, then the extension.
 
 ## License
 

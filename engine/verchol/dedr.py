@@ -26,7 +26,7 @@ from .models import Citation, Cognate, Hypothesis, LexemeEvidence
 from .translit import translit
 
 
-def _key(form: str) -> str:
+def dedr_key(form: str) -> str:
     # DEDR prints r\u0324 for ழ where ISO 15919 has ḻ.
     form = unicodedata.normalize("NFC", form).replace("r\u0324", "ḻ")
     return form.strip().strip("-").lower()
@@ -43,7 +43,7 @@ class DedrLexicon:
             self.entries[n] = r
             for f in r["forms"]:
                 if f["language"] == "Tamil" and not f.get("doubtful"):
-                    hits = self.by_tamil.setdefault(_key(f["form"]), [])
+                    hits = self.by_tamil.setdefault(dedr_key(f["form"]), [])
                     if n not in hits:
                         hits.append(n)
 
@@ -63,7 +63,7 @@ class DedrLexicon:
 
     def find(self, root: str) -> list[str]:
         """Entry numbers whose Tamil forms include ``root`` (Tamil script or transliterated)."""
-        return list(self.by_tamil.get(_key(translit(root)), []))
+        return list(self.by_tamil.get(dedr_key(translit(root)), []))
 
     def cognates(self, entry: str) -> tuple[Cognate, ...]:
         r = self.entries[entry]
