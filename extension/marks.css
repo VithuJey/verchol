@@ -1,0 +1,16 @@
+::highlight(verchol-foreign) {
+  text-decoration: underline solid 3px #c43a63;
+  text-underline-offset: 3px;
+}
+::highlight(verchol-hybrid) {
+  text-decoration: underline double 3px #c43a63;
+  text-underline-offset: 3px;
+}
+::highlight(verchol-foreign_or_hybrid) {
+  text-decoration: underline dotted 3px #c43a63;
+  text-underline-offset: 3px;
+}
+::highlight(verchol-other_dravidian) {
+  text-decoration: underline solid 3px #3f73d1;
+  text-underline-offset: 3px;
+}

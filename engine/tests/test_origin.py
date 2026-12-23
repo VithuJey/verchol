@@ -1,6 +1,7 @@
 """Tamil, foreign or hybrid (D-17). Records are made up, except in the last test."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from verchol import api
 from verchol.dedr import DedrLexicon
+from verchol.morph import ThamizhiMorph
 from verchol.mtl import MtlLexicon
 from verchol.origin import Label, OriginEngine
 from verchol.reviews import ReviewLog
@@ -159,6 +161,8 @@ def test_api_review_is_appended(tmp_path):
         assert c.post("/origin/reviews", json=body).json()["unsettled"] == 0
         assert c.get("/origin/words/அகத்தி").json()["label"] == "tamil"
         assert c.get("/origin/words/அ ஆ").status_code == 422
+        many = c.post("/origin/words", json={"words": ["அகத்தி", "அகத்தி", "ககக", "அ ஆ"]}).json()
+        assert {w: x["label"] for w, x in many.items()} == {"அகத்தி": "tamil", "ககக": "unclear"}
         assert c.get("/origin/checks").json()["total"] == 0
     finally:
         api.app.dependency_overrides.clear()
@@ -178,3 +182,12 @@ def real():
 def test_words_discussed_with_the_owner(real, word, label, source):
     r = real.decide(word)
     assert (r.label, r.senses[0].decision.evidence[0].source) == (label, source)
+
+
+@pytest.mark.skipif(not shutil.which("flookup"), reason="needs foma")
+def test_many_words_at_once_give_the_same_answers():
+    e = engine([rec("காலம்", "Time", "Sanskrit", "kāla")])
+    e.morph = ThamizhiMorph(DATA / "thamizhi-morph")
+    words = ["காலத்தில்", "காலம்", "ககக"]
+    assert e.decide_all(words) == [e.decide(w) for w in words]
+    assert e.decide_all(words)[0].label == Label.FOREIGN

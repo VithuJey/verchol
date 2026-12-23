@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Verchol",
+  "version": "0.1.0",
+  "description": "Marks foreign and hybrid words on a Tamil page and shows which dictionary says so.",
+  "minimum_chrome_version": "128",
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Mark foreign words on this page" }
+}

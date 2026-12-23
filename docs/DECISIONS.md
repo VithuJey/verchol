@@ -177,3 +177,5 @@ The 300 most used queue items settle about 6,500 of the 26,000 unsettled entries
 `check` marks 1,566 settled entries where DEDR has the spelling with a different meaning (`GET /origin/checks`).
 
 **Reviews** are appended to `data/reviews/origin.jsonl` with a reason, a reviewer and a date, and overrule both dictionaries. The last one on an item counts; `unclear` withdraws it. A review of a `part:` or `which:` item applies to every word waiting for it, so it is right only if the part is the same word in all of them.
+
+**Open, for the owner:** a word whose settled meanings all agree is still `unclear` if any other meaning of the same spelling is unsettled. This holds back 2,407 spellings, common words among them: கடல் "sea" is Tamil, but the supplement also lists கடல் "cow" without an origin; ஒரு, அவன் and கை are alike. Whether the settled meanings should decide is a linguistic call, so nothing was changed.

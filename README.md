@@ -4,10 +4,11 @@
 
 Verchol is an etymological engine for Tamil. For any word it answers: is it **Tamil, foreign or hybrid, and which source says so**? What the sources don't settle goes to a human reviewer.
 
-It has two parts:
+It has three parts:
 
-- **`engine/`**: the scoring engine, a property-graph store and a review API (Python). Status: v0.1.
-- **`extension/`**: a Chrome extension that highlights loanwords in Tamil web pages, using the lexicon the engine builds. Status: not started.
+- **`engine/`**: the engine and its API (Python).
+- **`web/`**: a page for reviewing what the dictionaries leave unclear (Next.js).
+- **`extension/`**: a Chrome extension that marks foreign and hybrid words on Tamil web pages. See its [README](extension/README.md).
 
 ## How it decides
 
@@ -112,12 +113,12 @@ data/           dedr, mtl, thamizhi-morph: extracted dictionaries and morphology
 scripts/        fetch and extract the dictionaries
 docs/           PLAN.md, DECISIONS.md
 web/            review page (Next.js)
-extension/      Chrome extension (not started)
+extension/      Chrome extension (Manifest V3)
 ```
 
 ## Roadmap
 
-See [docs/PLAN.md](docs/PLAN.md). Next: measure against a test set, then the extension.
+See [docs/PLAN.md](docs/PLAN.md). Next: measure against a test set.
 
 ## License
 

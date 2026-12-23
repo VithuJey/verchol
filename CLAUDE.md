@@ -4,7 +4,7 @@ Project context for Claude Code. Read this before changing anything.
 
 ## What Verchol is
 
-Verchol (வேர்ச்சொல், "root word") is a root-first etymological engine for Tamil. It splits a word into root + suffixes, scores five gates of evidence that the word is native Dravidian or borrowed from Indo-Aryan (Sanskrit, Pali), tags it, and sends uncertain words to a human review queue. A Chrome extension (`extension/`, not started) will later highlight loanwords on Tamil web pages, using the lexicon the engine builds.
+Verchol (வேர்ச்சொல், "root word") is a root-first etymological engine for Tamil. It splits a word into root + suffixes, scores five gates of evidence that the word is native Dravidian or borrowed from Indo-Aryan (Sanskrit, Pali), tags it, and sends uncertain words to a human review queue. A Chrome extension (`extension/`) marks foreign and hybrid words on Tamil web pages, asking the engine.
 
 The owner, Vithu, is a frontend lead (React/Next.js/TypeScript) and a native Tamil speaker. He makes the linguistic calls; code changes must never make them silently.
 
@@ -60,13 +60,13 @@ Store each source as JSONL under `data/<source>/`, one record per entry, with th
 
 ## Next tasks, in order
 
-`docs/PLAN.md` is approved and comes first: the word pipeline (`origin.py`, D-17) and the review page (`web/`) are built. Next: accuracy on Vithu's test set, then the extension.
+`docs/PLAN.md` is approved and comes first: the word pipeline (`origin.py`, D-17), the review page (`web/`) and a first extension (`extension/`) are built. Next: accuracy on Vithu's test set.
 
 1. ~~**DEDR extraction**~~ Done: `data/dedr/dedr.jsonl`, rebuilt with `scripts/fetch_dsal.py dedr` then `scripts/extract_dedr.py`. Tier A looks cognates up by root (D-12, D-13).
 2. ~~**MTL extraction**~~ Done: `data/mtl/mtl.jsonl`, rebuilt with `scripts/fetch_dsal.py mtl` then `scripts/extract_mtl.py`. Reported, not scored (D-14).
 3. **Root/suffix candidate generator**: ThamizhiMorph to strip inflections, then reverse-புணர்ச்சி rules for derivational suffixes (-அணி, -அணை, -அல், -ஐ…), producing ranked hypotheses for review.
 4. ~~**Review UI**~~ Done: `web/`.
-5. **Extension**: Manifest V3, on-demand analysis, CSS Custom Highlight API, reading tags from the engine.
+5. ~~**Extension**: Manifest V3, on-demand analysis, CSS Custom Highlight API, reading tags from the engine.~~ First version done.
 
 Vithu is separately checking the benchmarks against DEDR/MTL and labelling a 30–50 word test set of unseen words, including productive Sanskrit loans like காலம் and உலகம். When that set lands, add it as a test and report precision and recall. Do not tune rules to make it pass without his say.
 

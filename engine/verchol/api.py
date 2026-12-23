@@ -233,6 +233,24 @@ def origin_review(body: OriginReviewIn, origin=Depends(get_origin)):
     return {**record, "unsettled": engine.unsettled()}
 
 
+class WordsIn(BaseModel):
+    words: list[str] = Field(max_length=5000)
+
+
+@app.post("/origin/words")
+def origin_words(body: WordsIn, origin=Depends(get_origin)):
+    """Labels for the words of a page, short enough for a tooltip."""
+    words = [w for w in dict.fromkeys(body.words) if w and len(w) <= 100 and len(w.split()) == 1]
+    out = {}
+    for r in origin[0].decide_all(words):
+        first = r.senses[0]
+        out[r.word] = {
+            "label": r.label.value, "headword": first.headword, "gloss": first.gloss, "note": r.note,
+            "language": first.decision.language, "parts": _plain([asdict(p) for p in first.decision.parts]),
+            "evidence": _plain([asdict(e) for e in first.decision.evidence])}
+    return out
+
+
 @app.get("/origin/words/{word}")
 def origin_word(word: str, origin=Depends(get_origin)):
     if not word.strip() or len(word.split()) != 1:

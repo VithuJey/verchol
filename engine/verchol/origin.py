@@ -273,6 +273,16 @@ class OriginEngine:
             return WordResult(word, Label.UNCLEAR, senses, "the answer depends on the meaning")
         return self._unlisted(word)
 
+    def decide_all(self, words: list[str]) -> list[WordResult]:
+        """Many words at once, for a whole page."""
+        if not self.morph:
+            return [self.decide(w) for w in words]
+        self.morph.prepare(words)
+        try:
+            return [self.decide(w) for w in words]
+        finally:
+            self.morph.forget()
+
     def decide_entry(self, entry_id: str) -> Decision:
         return self._decide(self.by_id[entry_id])
 
