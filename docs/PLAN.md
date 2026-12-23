@@ -1,0 +1,72 @@
+# Pipeline plan, for review
+
+Status: **proposal, 2026-12-23**. Nothing here is built. It turns the owner's rules (D-16) into steps, and lists what still needs a decision.
+
+## Goal
+
+For any Tamil word: is it **Tamil**, **foreign** or **hybrid**, and **which source says so**?
+
+## What we have
+
+| Source | Entries | Good for |
+| --- | --- | --- |
+| DEDR | 5,626 groups | Saying a root is Dravidian. Now with meanings and its 793 notes on Indo-Aryan. An appendix lists 61 non-Dravidian groups. |
+| Madras Tamil Lexicon | 117,804, supplement included | Printed origins, the parts of a compound, an asterisk on non-Tamil words (pages 1-506 only) |
+| ThamizhiMorph | 8 models | Removing endings such as -கள், -இல். It does not split compounds. |
+
+## Steps for one word
+
+1. **Remove endings.** காலத்தில் → காலம்.
+2. **Split compounds** at the Lexicon's own marks (*eli-p-pāṣāṇam*). For words it does not list, split into words the dictionaries know.
+3. **Look up each part,** stopping at the first source that answers:
+   1. DEDR, matched by spelling and meaning.
+   2. The Lexicon's printed origin, followed back to the last root. காலமடை comes from காலம், which comes from Sanskrit.
+   3. The Lexicon's asterisk.
+   4. A Grantha letter (ஜ ஶ ஷ ஸ ஹ க்ஷ): foreign, language not claimed.
+4. **Combine the parts.**
+   - all Tamil: **Tamil**
+   - all foreign: **foreign**, with the language if a source gives it
+   - some of each: **hybrid**, showing each part
+   - any part unsettled: **unclear**, to the owner's queue
+5. **Show the source**: dictionary, entry, link, and the rule used. A new dictionary is one more step in the list.
+
+## Trial run on all 117,804 Lexicon entries
+
+A throwaway prototype, not checked against known answers yet.
+
+| Result | Entries | Share |
+| --- | --- | --- |
+| Tamil | 23,906 | 20% |
+| Foreign | 37,729 | 32% |
+| Hybrid | 7,497 | 6% |
+| Foreign or hybrid (asterisk only) | 558 | under 1% |
+| From another Dravidian language | 474 | under 1% |
+| Unclear | 47,640 | 40% |
+
+- DEDR overrules the Lexicon's foreign origin for about 350 entries, such as மீன் "fish", அனல், ஈழம்.
+- பூசை splits as it should: "cat" is Tamil (DEDR 4355), "worship" is foreign (Lexicon, *pūjā*).
+- மணி "gem" comes out foreign: DEDR 4672 has only "bell".
+
+**40% unclear is too much to review word by word, and most of it need not be:**
+
+- About 17,700: the second part of a compound was not found or not settled. Better sandhi handling should settle many.
+- About 8,800: the root's spelling has several words, and the Lexicon does not say which it means.
+- About 7,800: the root is itself unclear. Many words share a root, so one answer settles them all. For compounds and derived words together, the 300 most used roots stand behind about half of the 18,000 entries whose first root is not settled.
+- About 7,700: the Lexicon gives no origin at all.
+
+So the review queue should list **roots, most used first**, not words.
+
+## Decisions needed
+
+1. **Words with no origin in the Lexicon.** Up to page 506 the editors starred every non-Tamil word, so an unstarred one is Tamil in their view (675 entries). Proposal: accept that, citing the Lexicon. After page 506 silence proves nothing, so those stay unclear.
+2. **Words from Telugu, Kannada and other Dravidian languages.** Proposal: a label of their own, since they are neither Tamil nor Indo-Aryan.
+3. **The five gates.** Proposal: keep them only as extra notes on unclear words. The new steps give the label.
+4. **The benchmark பூசைகள்.** It expects "native", from the AI-written brief (பூ + செய்). The new steps say foreign, from the Lexicon. The benchmark stays as it is until the owner decides.
+
+## Order of work
+
+1. Build steps 1-5 beside the gates, without changing any existing result.
+2. Improve compound splitting and matching by meaning.
+3. Measure against the owner's test set of 30-50 words. **Until that exists, no accuracy figure can be given.**
+4. Review page (Next.js): roots by number of words, evidence from both dictionaries, one click to decide.
+5. Chrome extension: highlights by label, source shown on hover.

@@ -56,8 +56,10 @@ Store each source as JSONL under `data/<source>/`, one record per entry, with th
 
 ## Next tasks, in order
 
+The rest of this list is under review: see `docs/PLAN.md` and D-16. Do not build from it until Vithu approves the plan.
+
 1. ~~**DEDR extraction**~~ Done: `data/dedr/dedr.jsonl`, rebuilt with `scripts/fetch_dsal.py dedr` then `scripts/extract_dedr.py`. Tier A looks cognates up by root (D-12, D-13).
-2. **MTL extraction** into `data/mtl/` (headword, loan label such as Skt./Port./Pers., gloss). Use it for Gate 1 (words sharing a root) and as a second opinion on Gate 5.
+2. ~~**MTL extraction**~~ Done: `data/mtl/mtl.jsonl`, rebuilt with `scripts/fetch_dsal.py mtl` then `scripts/extract_mtl.py`. Reported, not scored (D-14).
 3. **Root/suffix candidate generator**: ThamizhiMorph to strip inflections, then reverse-புணர்ச்சி rules for derivational suffixes (-அணி, -அணை, -அல், -ஐ…), producing ranked hypotheses for review.
 4. **Review UI**: Next.js + TypeScript on the existing API (Vithu's stack).
 5. **Extension**: Manifest V3, on-demand analysis, CSS Custom Highlight API, reading tags from the engine.
