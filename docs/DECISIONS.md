@@ -123,3 +123,14 @@ The benchmarks give the root பொள் for both. The owner says (2026-12-23) 
 - **பொக்கணி itself:** the Lexicon gives no origin, and "rice mortar", "large, open navel" and "a kind of drinking vessel", not "pond". DEDR has *pokkaṇi* only in 4460, with *pokkuḷ* "navel".
 
 Taking 4452 as the root entry instead leaves the tag, queue and score of both benchmarks unchanged.
+
+## D-16 Agreed direction for the pipeline (owner, 2026-12-23; not built yet)
+
+To be detailed in the plan review. The five gates and the benchmarks stay as they are until then.
+
+- **DEDR decides first, then the Madras Tamil Lexicon.** The Lexicon is used where DEDR has nothing. Reason: the Lexicon labels words foreign that DEDR lists as Dravidian. Found in the data: மீன் "fish" from Sanskrit *mīna* (DEDR 4885), அனல் (327), தூள் (3283), ஈழம் (549, 550).
+- **Every decision names its source** (dictionary, entry, link), and more dictionaries can be added later.
+- **Hybrid is its own label.** A word is split into its parts, each part is looked up, and a word with both a Tamil and a foreign part (எலிப்பாஷாணம்) is a hybrid, neither Tamil nor foreign.
+- A Grantha letter marks a part as foreign, not as Sanskrit in particular.
+
+This replaces "report only" in D-14 once it is built. Still open: a spelling shared by different words. பூசை is in DEDR only as "cat" (4355), so DEDR must not decide பூசை "worship" by spelling alone.
