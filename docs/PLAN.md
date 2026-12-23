@@ -1,6 +1,6 @@
 # Pipeline plan
 
-Status: **approved by the owner, 2026-12-23**, with the four proposals as written. Items 1 and 2 of the order of work are built; the exact rules are in D-17. The trial figures below are the prototype's and are kept for comparison.
+Status: **approved by the owner, 2026-12-23**, with the four proposals as written. Items 1, 2 and 4 of the order of work are built; the exact rules are in D-17. The trial figures below are the prototype's and are kept for comparison.
 
 ## Goal
 
@@ -68,5 +68,5 @@ So the review queue should list **roots, most used first**, not words.
 1. ~~Build steps 1-5 beside the gates, without changing any existing result.~~ Done.
 2. ~~Improve compound splitting and matching by meaning.~~ Done: unclear went from 40% to 21%.
 3. Measure against the owner's test set of 30-50 words. **Until that exists, no accuracy figure can be given.**
-4. Review page (Next.js): roots by number of words, evidence from both dictionaries, one click to decide.
+4. ~~Review page (Next.js): roots by number of words, evidence from both dictionaries, one click to decide.~~ Done: `web/`.
 5. Chrome extension: highlights by label, source shown on hover.

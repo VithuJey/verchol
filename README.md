@@ -76,7 +76,18 @@ VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload   # review API at /docs
 
 Add `--literal` to any command to apply tie-breaker TB-01 exactly as the brief states it. See D-01.
 
-## Review workflow
+## Review page
+
+Lists the unclear roots, most used first, with what both dictionaries say. One click, or keys 1 to 4, settles a root and every word that waits for it. It also lists where the two dictionaries disagree, and looks up single words.
+
+```bash
+cd engine && uvicorn verchol.api:app             # first request takes up to 20 seconds
+cd web && npm install && npm run dev             # http://localhost:3000
+```
+
+Decisions are appended to `data/reviews/origin.jsonl`. Commit that file to keep them. Set `VERCHOL_API` if the engine is not on port 8000. Without foma, start the engine with `VERCHOL_MORPH=""`; words are then looked up as written.
+
+## Review workflow of the five gates
 
 Words in Queue A go through a five-step checklist, enforced in order by the API:
 
@@ -100,12 +111,13 @@ data/seed/      benchmarks.jsonl, the six benchmark words with cited evidence
 data/           dedr, mtl, thamizhi-morph: extracted dictionaries and morphology models
 scripts/        fetch and extract the dictionaries
 docs/           PLAN.md, DECISIONS.md
+web/            review page (Next.js)
 extension/      Chrome extension (not started)
 ```
 
 ## Roadmap
 
-See [docs/PLAN.md](docs/PLAN.md). Next: measure against a test set, a review page on top of the API, then the extension.
+See [docs/PLAN.md](docs/PLAN.md). Next: measure against a test set, then the extension.
 
 ## License
 

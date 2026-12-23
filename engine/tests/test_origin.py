@@ -73,7 +73,7 @@ def test_origin_is_followed_to_the_last_root():
 ])
 def test_compound_parts_are_combined(second, label):
     d = engine([COMPOUND, second], [tamil("eli", "rat")]).decide("எலிமருந்து").senses[0].decision
-    assert [p.form for p in d.parts] == ["எலி", "maruntu"]
+    assert [p.form for p in d.parts] == ["எலி", "மருந்து" if second["headword"] == "மருந்து" else "maruntu"]
     assert d.label == label
 
 

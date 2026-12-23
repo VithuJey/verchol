@@ -300,7 +300,8 @@ class OriginEngine:
             form, roman, found = e.r["headword"], translit(e.stem), [self.by_id[key]]
         elif kind == "part":
             roman = form
-            found = next((f for s in (*_as_last(form), *_as_first(form)) if (f := self._lookup(s))), [])
+            found = self._part(form)
+            form = self.entries[found[0]].stem if found else form
         else:
             roman, found = translit(_head(form)[0]), self._targets(form)
         waiting = [i for i, e in enumerate(self.entries) if key in self._decide(i).waits_for and e.id != key]
@@ -315,7 +316,12 @@ class OriginEngine:
         if key in self.by_id:
             e = self.entries[self.by_id[key]]
             return e.r["headword"], e.r.get("gloss", "")
-        return key.partition(":")[2], ""
+        kind, _, form = key.partition(":")
+        found = self._part(form) if kind == "part" else []
+        return self.entries[found[0]].stem if found else form, ""
+
+    def _part(self, roman: str) -> list[int]:
+        return next((f for s in (*_as_last(roman), *_as_first(roman)) if (f := self._lookup(s))), [])
 
     def checks(self) -> list[Sense]:
         """Settled, but the two dictionaries may disagree."""
@@ -522,7 +528,7 @@ class OriginEngine:
             for form, found in self._omitted_parts(e, i):
                 self._used_by[f"part:{form}"].add(i)
                 if found:
-                    add(form, self._agree(found, e, f"part:{form}", i))
+                    add(self.entries[found[0]].stem, self._agree(found, e, f"part:{form}", i))
                 else:
                     script = GRANTHA.search(e.stem) and re.search("[jśṣshš]", form)
                     add(form, self._reviewed(f"part:{form}", form) or self._grantha(form) if script
@@ -595,11 +601,7 @@ class OriginEngine:
                 first = decisions[0]
                 if first.label in SETTLED or len(group) == 1:
                     return first
-        decisions = [self._look(j) for j in found]
-        waits = {question}
-        if len({d.label for d in decisions} - {Label.UNCLEAR}) == 1:
-            waits = {q for d in decisions for q in d.waits_for}  # the others agree: settle the unclear one
-        return Decision(Label.UNCLEAR, waits_for=frozenset(waits))
+        return Decision(Label.UNCLEAR, waits_for=frozenset({question}))
 
     def _omitted_parts(self, e: _Entry, i: int) -> list[tuple[str, list[int]]]:
         """Parts after the printed ones, from the Lexicon's own hyphens: "eli-p-pāṣāṇam"."""

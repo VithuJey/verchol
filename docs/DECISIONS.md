@@ -172,7 +172,7 @@ Labels: `tamil`, `other_dravidian`, `foreign`, `hybrid`, `foreign_or_hybrid` (on
 | Other Dravidian | 558 | 474 |
 | Unclear | 25,084 (21%) | 47,640 (40%) |
 
-The 300 most used queue items stand behind about 7,000 of the 26,000 unsettled entries on their own.
+The 300 most used queue items settle about 6,500 of the 26,000 unsettled entries on their own.
 
 `check` marks 1,566 settled entries where DEDR has the spelling with a different meaning (`GET /origin/checks`).
 

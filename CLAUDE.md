@@ -31,6 +31,7 @@ VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload
 - `config.py`: weights and thresholds from the theory brief v1.2. `neutral_mode` flag.
 - `dedr.py`, `translit.py`: Tier A cognate lookup in `data/dedr/` (D-12). `mtl.py`: Lexicon report for Gates 1 and 5 (D-14).
 - `origin.py`: Tamil/foreign/hybrid pipeline, DEDR first, then the Lexicon (D-16, D-17). Separate from the gates. `reviews.py`: the owner's decisions, append-only in `data/reviews/origin.jsonl`. `morph.py`: removes endings with ThamizhiMorph.
+- `web/`: Next.js review page on the `/origin/*` endpoints. Run `npm run typecheck && npm run build` after changes.
 - `store.py`: SQLite property graph (`schema.sql`), overrides log, review workflow. `api.py`: FastAPI. `cypher.py`, `cli.py`.
 - `engine/cypher/`: Neo4j schema and queue query templates. Keep them in step with `store.py`.
 - `data/seed/benchmarks.jsonl`: the six benchmark words. `docs/DECISIONS.md`: every rule the brief left open.
@@ -59,12 +60,12 @@ Store each source as JSONL under `data/<source>/`, one record per entry, with th
 
 ## Next tasks, in order
 
-`docs/PLAN.md` is approved and comes first: the word pipeline (`origin.py`, D-17) is built, the review page is next, then the extension.
+`docs/PLAN.md` is approved and comes first: the word pipeline (`origin.py`, D-17) and the review page (`web/`) are built. Next: accuracy on Vithu's test set, then the extension.
 
 1. ~~**DEDR extraction**~~ Done: `data/dedr/dedr.jsonl`, rebuilt with `scripts/fetch_dsal.py dedr` then `scripts/extract_dedr.py`. Tier A looks cognates up by root (D-12, D-13).
 2. ~~**MTL extraction**~~ Done: `data/mtl/mtl.jsonl`, rebuilt with `scripts/fetch_dsal.py mtl` then `scripts/extract_mtl.py`. Reported, not scored (D-14).
 3. **Root/suffix candidate generator**: ThamizhiMorph to strip inflections, then reverse-புணர்ச்சி rules for derivational suffixes (-அணி, -அணை, -அல், -ஐ…), producing ranked hypotheses for review.
-4. **Review UI**: Next.js + TypeScript on the existing API (Vithu's stack).
+4. ~~**Review UI**~~ Done: `web/`.
 5. **Extension**: Manifest V3, on-demand analysis, CSS Custom Highlight API, reading tags from the engine.
 
 Vithu is separately checking the benchmarks against DEDR/MTL and labelling a 30–50 word test set of unseen words, including productive Sanskrit loans like காலம் and உலகம். When that set lands, add it as a test and report precision and recall. Do not tune rules to make it pass without his say.
