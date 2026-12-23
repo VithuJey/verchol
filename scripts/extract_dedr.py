@@ -4,6 +4,8 @@ Follows DEDR's own conventions (front matter, section numbers in brackets):
 
 - Italic sigla (Ta., Ma., ...) open each language's forms [46]; forms are bold.
 - " / " opens the closing note on Indo-Aryan, which is not Dravidian evidence [9].
+  It is kept as printed in ``"indo_aryan_note"``.
+- ``"gloss"`` is the English printed after a form or a run of forms, "id." included.
 - "?" before a siglum or form marks it as doubtful [48]: kept, ``"doubtful": true``.
 - "k(r)uḷḷu" and a vowel with macron + breve each stand for two forms [47].
 - Appendix groups 1-61 are of Indo-Aryan or other non-Dravidian origin [51]:
@@ -170,6 +172,16 @@ def open_bracket(text: str) -> tuple[str, int]:
 
 
 def parse_entry(markup: str) -> list[dict]:
+    return parse(markup)[0]
+
+
+def tidy(text: str) -> str:
+    text = re.sub("\x02[^\x02]*\x02", "", text)
+    return re.sub(r"\s+", " ", text).strip(" .;,:")
+
+
+def parse(markup: str) -> tuple[list[dict], str]:
+    """Forms of an entry, and its closing note on Indo-Aryan."""
     # "<->" is a hyphen at a printed line end: "care<-> fulness", but "pola<-> [polap-]".
     markup = re.sub(r"(?<=\S)(?:<->|&lt;-&gt;)\s+(?=\w|\(\w)", "", markup)
     markup = re.sub(r"\s*(?:<->|&lt;-&gt;)", "-", markup)
@@ -186,9 +198,11 @@ def parse_entry(markup: str) -> list[dict]:
     doubtful_lang = doubtful_form = cross_ref = False
     depth = 0  # open brackets carried over from earlier runs
     prev = ""
+    note_text = ""
+    glossing: list[dict] = []  # forms whose English is being read
 
     def add(text: str) -> None:
-        nonlocal doubtful_form
+        nonlocal doubtful_form, glossing
         if not lang or cross_ref:
             return
         language, branch = LANGUAGES[lang]
@@ -196,12 +210,24 @@ def parse_entry(markup: str) -> list[dict]:
             rec = {"language": language, "branch": branch, "form": form}
             if doubtful_lang or doubtful_form:
                 rec["doubtful"] = True
-            if rec not in forms:
+            same = next((f for f in forms if {k: v for k, v in f.items() if k != "gloss"} == rec), None)
+            if same is None:
                 forms.append(rec)
+                glossing.append(rec)
+            elif same not in glossing:
+                same["gloss"] = same.get("gloss", "") + "; "
+                glossing.append(same)
             doubtful_form = False
 
+    def gloss(text: str) -> None:
+        for f in glossing:
+            f["gloss"] = f.get("gloss", "") + text
+
+    def rest(i: int, text: str) -> str:
+        return re.split(r"\bDED[SN]?\b|\bDEN\b", text + "".join(r[0] for r in runs[i + 1 :]))[0]
+
     after_siglum = False
-    for text, bold, italic in runs:
+    for i, (text, bold, italic) in enumerate(runs):
         # A bracket the source never closes must not swallow the next language.
         if depth and italic and SIGLA.fullmatch(text.strip()) and re.search(r"[.;]\s*$", prev):
             depth = 0
@@ -214,6 +240,7 @@ def parse_entry(markup: str) -> list[dict]:
         text, depth = open_bracket(text)
         if italic:
             if m := siglum(text):
+                glossing = []
                 before = text[: m.start()].strip() or prev
                 if POINTS_ELSEWHERE.search(before):
                     cross_ref = True
@@ -224,9 +251,13 @@ def parse_entry(markup: str) -> list[dict]:
                     after_siglum = not text[m.end() :].strip()
                     prev = text
                     continue
+            else:
+                gloss(text)
         elif bold:
+            glossing = []
             note = re.search(r"\s/\s", text) if re.search(r"\s/\s+(?:Cf\.|Skt\.)", text) else None
             if note:
+                note_text = rest(i, text[note.end() :])
                 text = text[: note.start()]
             # A siglum caught inside the bold: "<b>Ka. aḍalu</b>".
             pos = 0
@@ -241,7 +272,13 @@ def parse_entry(markup: str) -> list[dict]:
         else:
             note = IA_NOTE.search(text)
             if note:
+                gloss(text[: note.start()])
+                note_text = rest(i, text[note.end() :])
                 break
+            named = PLAIN_SIGLUM.search(text)
+            gloss(re.split(r"\bDED[SN]?\b|\bDEN\b|\?\s*$", text[: named.start(1)] if named else text)[0])
+            if named or CROSS_REF.search(text):
+                glossing = []
             if lang == "Nk." and re.match(r"\s*\(Ch\.\)", text):
                 lang = "Nk. (Ch.)"
             if re.search(r"\bDED[SN]?\b|\bDEN\b", text):
@@ -261,7 +298,10 @@ def parse_entry(markup: str) -> list[dict]:
         if text.strip():
             after_siglum = False
         prev = text or prev
-    return forms
+    for f in forms:
+        if gloss_text := tidy(f.pop("gloss", "")):
+            f["gloss"] = gloss_text
+    return forms, tidy(note_text)
 
 
 def main() -> None:
@@ -276,7 +316,13 @@ def main() -> None:
             if not m:  # section (b), (c)... of the entry above
                 if not re.match(r"\s*(?:<[^>]+>|\()*\s*[a-z]\W", markup):
                     print(f"page {n}: unnumbered block added to {records[-1]['entry']}: {markup[:90]}")
-                records[-1]["forms"] += [f for f in parse_entry(markup) if f not in records[-1]["forms"]]
+                more, note = parse(markup)
+                known = {(f["language"], f["form"], f.get("doubtful")) for f in records[-1]["forms"]}
+                records[-1]["forms"] += [
+                    f for f in more if (f["language"], f["form"], f.get("doubtful")) not in known]
+                if note:
+                    records[-1]["indo_aryan_note"] = "; ".join(
+                        x for x in (records[-1].get("indo_aryan_note"), note) if x)
                 continue
             appendix = n >= 509  # front matter: Appendix starts on p. 509
             if appendix and int(re.match(r"\d+", m[1])[0]) > 61:
@@ -286,8 +332,10 @@ def main() -> None:
                 continue  # entries with sections are printed again for each one
             if "[see App. " in markup:
                 continue  # 4054 is a pointer to App. 46
-            rec = {"entry": number, "url": URL.format(n),
-                   "forms": parse_entry(markup)}
+            forms, note = parse(markup)
+            rec = {"entry": number, "url": URL.format(n), "forms": forms}
+            if note:
+                rec["indo_aryan_note"] = note
             if appendix:
                 rec["appendix"] = True
             records.append(rec)

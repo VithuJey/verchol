@@ -87,7 +87,8 @@ Stored evidence stays as supplied; the lookup is applied each time it is read.
 
 `scripts/extract_dedr.py` follows DEDR's own front matter (sections 9, 46-48, 51):
 
-- Forms after ` / ` are notes on Indo-Aryan and are left out.
+- Forms after ` / ` are notes on Indo-Aryan. They are not cognates; the note is kept as printed in `indo_aryan_note`.
+- `gloss` is the English printed after a form, needed to tell homonyms apart (D-16).
 - Items marked `?` are kept as `"doubtful": true` but never count for Tier A.
 - Appendix groups 1-61 are, in DEDR's words, "of Indo-Aryan or other non-Dravidian origin". They are extracted as `App. n` and never supply cognates.
 - Cross-references ("Cf. 984 Ta. oy") belong to another group and are left out.
@@ -133,4 +134,4 @@ To be detailed in the plan review. The five gates and the benchmarks stay as the
 - **Hybrid is its own label.** A word is split into its parts, each part is looked up, and a word with both a Tamil and a foreign part (எலிப்பாஷாணம்) is a hybrid, neither Tamil nor foreign.
 - A Grantha letter marks a part as foreign, not as Sanskrit in particular.
 
-This replaces "report only" in D-14 once it is built. Still open: a spelling shared by different words. பூசை is in DEDR only as "cat" (4355), so DEDR must not decide பூசை "worship" by spelling alone.
+This replaces "report only" in D-14 once it is built. A spelling shared by different words is matched by meaning, never by spelling alone: பூசை is in DEDR only as "cat" (4355), which says nothing about பூசை "worship". Where the meaning does not settle it, the word goes to the owner for review.

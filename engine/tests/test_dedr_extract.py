@@ -41,3 +41,11 @@ def test_optional_phoneme_and_either_length():
 def test_unclosed_bracket_does_not_swallow_next_language():
     assert forms("<b><i>Pa.</i> aa (<i>pl.</i></b> x. <i><b>Ga.</b></i> (S.) <b>bb</b> y.") == [
         ("Parji", "aa", False), ("Gadba", "bb", False)]
+
+
+def test_meanings_and_indo_aryan_note_are_kept():
+    found, note = x.parse("<b><i>Ta.</i> aa, bb</b> tree, <i>Xus yus</i>; <b>cc</b> to run. <b><i>Ma.</i> dd</b> id. "
+                          "/ Cf. Skt. <b>ee-</b> tree; Turner, no. 1. DED 1.")
+    assert [(f["form"], f["gloss"]) for f in found] == [
+        ("aa", "tree, Xus yus"), ("bb", "tree, Xus yus"), ("cc", "to run"), ("dd", "id")]
+    assert note == "Cf. Skt. ee- tree; Turner, no. 1"
