@@ -55,3 +55,19 @@ def test_missing_root_keeps_supplied_cognates():
     lex = DedrLexicon([record("TEST-1", "other", "Lang-A")])
     ev, flags = lex.apply(lexeme_from_dict(word()))
     assert flags == {1: "DEDR_NOT_FOUND"} and len(ev.hypotheses[0].cognates) == 2
+
+
+def test_doubtful_forms_and_appendix_groups_are_not_cognates():
+    r = record("TEST-1", "col", "Lang-A", "Lang-B")
+    r["forms"][2]["doubtful"] = True
+    ev, _ = DedrLexicon([r]).apply(lexeme_from_dict(raw_word()))
+    assert [c.language for c in ev.hypotheses[0].cognates] == ["Lang-A"]
+
+    loan = record("App. TEST", "col", "Lang-A", "Lang-B") | {"appendix": True}
+    ev, flags = DedrLexicon([loan]).apply(lexeme_from_dict(raw_word()))
+    assert flags == {1: "DEDR_NON_DRAVIDIAN:App. TEST"}
+    assert ev.hypotheses[0].cognates == ()
+
+
+def test_dedr_spelling_of_zha():
+    assert DedrLexicon([record("TEST-1", "var\u0324i", "Lang-A")]).find("வழி") == ["TEST-1"]

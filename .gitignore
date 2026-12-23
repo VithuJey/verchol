@@ -5,3 +5,6 @@ __pycache__/
 .venv/
 *.db
 graph.cypher
+
+# Raw dictionary downloads (rebuild with scripts/)
+data/raw/

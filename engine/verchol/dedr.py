@@ -5,6 +5,10 @@ One record per line::
     {"entry": "<DEDR number>", "url": "<entry URL>",
      "forms": [{"language": "Tamil", "branch": "South", "form": "<transliterated>"}, ...]}
 
+Forms marked ``"doubtful": true`` (DEDR's "?") are never used. Entries marked
+``"appendix": true`` are groups DEDR itself calls non-Dravidian: a match there
+is flagged and never supplies cognates.
+
 A root is matched against the Tamil forms of each entry. Choosing between
 homonymous entries is a linguistic call, so an ambiguous root is flagged and
 left alone; a hypothesis can pin one with ``"dedr_entry"``.
@@ -23,7 +27,9 @@ from .translit import translit
 
 
 def _key(form: str) -> str:
-    return unicodedata.normalize("NFC", form).strip().strip("-").lower()
+    # DEDR prints r\u0324 for ழ where ISO 15919 has ḻ.
+    form = unicodedata.normalize("NFC", form).replace("r\u0324", "ḻ")
+    return form.strip().strip("-").lower()
 
 
 class DedrLexicon:
@@ -36,7 +42,7 @@ class DedrLexicon:
                 raise ValueError(f"duplicate DEDR entry {n}")
             self.entries[n] = r
             for f in r["forms"]:
-                if f["language"] == "Tamil":
+                if f["language"] == "Tamil" and not f.get("doubtful"):
                     hits = self.by_tamil.setdefault(_key(f["form"]), [])
                     if n not in hits:
                         hits.append(n)
@@ -65,7 +71,7 @@ class DedrLexicon:
         return tuple(
             Cognate(language=f["language"], branch=f["branch"], form=f["form"], citation=cite)
             for f in r["forms"]
-            if f["language"] != "Tamil"
+            if f["language"] != "Tamil" and not f.get("doubtful")
         )
 
     def apply(self, ev: LexemeEvidence) -> tuple[LexemeEvidence, dict[int, str]]:
@@ -83,7 +89,9 @@ class DedrLexicon:
                 hits = [h.dedr_entry]
             else:
                 hits = self.find(h.root)
-            if len(hits) == 1:
+            if hits and all(self.entries[n].get("appendix") for n in hits):
+                flags[h.rank] = "DEDR_NON_DRAVIDIAN:" + ",".join(hits)
+            elif len(hits) == 1:
                 h = replace(h, cognates=self.cognates(hits[0]))
                 flags[h.rank] = f"DEDR:{hits[0]}"
             elif hits:
