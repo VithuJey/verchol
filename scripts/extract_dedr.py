@@ -48,6 +48,13 @@ SIGLA = re.compile(
 
 DOUBT = re.compile(r"(?:^|[\s;,.])\?\s*$")  # a free-standing "?", not a gloss like "who?"
 
+# Section 51: groups 1-5557, no 4054 (moved to App. 46), plus 13 "A" numbers.
+EXPECTED = (
+    {str(n) for n in range(1, 5558) if n != 4054}
+    | {f"{n}A" for n in (583, 854, 1273, 1634, 1693, 3160, 3326, 3431, 3621, 4145, 4265, 5400, 5410)}
+    | {f"App. {n}" for n in range(1, 62)}
+)
+
 
 class Runs(HTMLParser):
     """Entry markup -> [(text, bold, italic)]. Tags may overlap, so count depth per tag."""
@@ -203,6 +210,11 @@ def main() -> None:
             if appendix:
                 rec["appendix"] = True
             records.append(rec)
+    found = Counter(r["entry"] for r in records)
+    print("missing entries:", sorted(EXPECTED - found.keys()) or "none")
+    print("unexpected entries:", sorted(found.keys() - EXPECTED) or "none")
+    print("duplicate entries:", sorted(k for k, n in found.items() if n > 1) or "none")
+    print("entries without forms:", [r["entry"] for r in records if not r["forms"]] or "none")
     OUT.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
     print(f"{len(records)} entries, {sum(len(r['forms']) for r in records)} forms -> {OUT.relative_to(ROOT)}")
 

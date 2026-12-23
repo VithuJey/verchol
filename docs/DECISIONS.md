@@ -79,4 +79,22 @@ With `--dedr <dir>` (or `VERCHOL_DEDR` for the API), a root is matched against t
 - Exactly one entry: its non-Tamil forms replace the cognates supplied with the word, cited by entry number.
 - No entry, or several homonymous entries: the supplied cognates are kept and the evaluation is flagged `DEDR_NOT_FOUND` or `DEDR_AMBIGUOUS:<entries>`. The engine never picks a homonym. A hypothesis can pin one with `dedr_entry`.
 
+- A match only in the appendix is flagged `DEDR_NON_DRAVIDIAN:<entry>` and supplies no cognates (D-13).
+
 Stored evidence stays as supplied; the lookup is applied each time it is read.
+
+## D-13 What counts as a cognate in the DEDR extraction
+
+`scripts/extract_dedr.py` follows DEDR's own front matter (sections 9, 46-48, 51):
+
+- Forms after ` / ` are notes on Indo-Aryan and are left out.
+- Items marked `?` are kept as `"doubtful": true` but never count for Tier A.
+- Appendix groups 1-61 are, in DEDR's words, "of Indo-Aryan or other non-Dravidian origin". They are extracted as `App. n` and never supply cognates.
+- Cross-references ("Cf. 984 Ta. oy") belong to another group and are left out.
+- DEDR's `r̤` and ISO 15919 `ḻ` (ழ) are treated as the same letter when matching.
+- `�` marks a glyph the online edition has not encoded.
+
+Two choices are Verchol's, not DEDR's, and are open for review:
+
+- **Branches.** DEDR lists languages south to north without naming branches. The extraction uses the usual four-way grouping, with Telugu, Gondi, Konḍa, Pengo, Manḍa, Kui and Kuwi as South-Central. Branch is recorded but not scored (D-06).
+- **What is a separate language.** Every DEDR siglum counts as one, including close relatives of Tamil such as Iruḷa and the Kuṟumba varieties. So Malayalam + Iruḷa gives tA = 1.0.
