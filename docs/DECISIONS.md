@@ -104,7 +104,7 @@ Two choices are Verchol's, not DEDR's:
 
 ## D-14 Madras Tamil Lexicon as a second opinion (report only)
 
-With `--mtl <dir>` (or `VERCHOL_MTL` for the API), each evaluation also states what the Lexicon prints. **No gate, score, tag or queue changes.** How much weight it should carry is open, for the owner to decide.
+With `--mtl <dir>` (or `VERCHOL_MTL` for the API), each evaluation also states what the Lexicon prints. **No gate, score, tag or queue changes.** It is a note for reviewers. Decided by the owner, 2026-12-23.
 
 - `MTL:<headword>: …` (Gate 5) gives the origin of every entry spelled like the word, with the Lexicon's own certainty (certain, probable, doubtful, compare). Homonyms are all listed; none is picked. `[marked non-Tamil]` is the editors' asterisk, which they used only up to page 506.
 - `MTL_SHARING_ROOT:<root> <count>` (Gate 1) counts the words the Lexicon derives from the root with certainty or probability, compounds included. Homonymous roots are counted apart.
@@ -113,3 +113,13 @@ With `--mtl <dir>` (or `VERCHOL_MTL` for the API), each evaluation also states w
 Two reasons the Gate 1 count is not scored: a loan also has Tamil compounds built on it (காலம் does), so the count alone does not show a native root; and the Lexicon lists many words under a stem spelled differently from the brief's root.
 
 The origin is the immediate source, not the ultimate one (Lexicon, plan of the work, IV). `scripts/extract_mtl.py` lists the reading rules.
+
+## D-15 Open: the root of பொக்கணி and பொக்குவாய்
+
+The benchmarks give the root பொள் for both. The owner says (2026-12-23) that this root came from an AI, may be wrong, and that பொக்கு may or may not come from பொள். The benchmarks keep it as an unverified claim (D-10) until a source settles it.
+
+- **Against:** DEDR puts *pokku*, *pontu* and *pottal* in 4452, apart from *poḷ* and *poḷḷu* in 4560. The Lexicon derives பொக்கு² "hollow in a tree" from பொ-, பொந்து and பொத்தல் from பொத்து, and பொள்¹ "hole" from பொள்ளு-.
+- **For:** only the meanings. In the Lexicon பொள்ளு- is "to bore, make a hole" and "to blister", and பொள்ளல் is also "hollow in a tree"; பொக்கு is "hollow in a tree" and "to be blistered". Neither dictionary links the two families.
+- **பொக்கணி itself:** the Lexicon gives no origin, and "rice mortar", "large, open navel" and "a kind of drinking vessel", not "pond". DEDR has *pokkaṇi* only in 4460, with *pokkuḷ* "navel".
+
+Taking 4452 as the root entry instead leaves the tag, queue and score of both benchmarks unchanged.
