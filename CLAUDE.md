@@ -1,0 +1,68 @@
+# CLAUDE.md
+
+Project context for Claude Code. Read this before changing anything.
+
+## What Verchol is
+
+Verchol (வேர்ச்சொல், "root word") is a root-first etymological engine for Tamil. It splits a word into root + suffixes, scores five gates of evidence that the word is native Dravidian or borrowed from Indo-Aryan (Sanskrit, Pali), tags it, and sends uncertain words to a human review queue. A Chrome extension (`extension/`, not started) will later highlight loanwords on Tamil web pages, using the lexicon the engine builds.
+
+The owner, Vithu, is a frontend lead (React/Next.js/TypeScript) and a native Tamil speaker. He makes the linguistic calls; code changes must never make them silently.
+
+## Commands
+
+```bash
+cd engine
+pip install -e ".[dev]"
+pytest                                            # all tests must pass after every change
+verchol evaluate ../data/seed/benchmarks.jsonl    # prints tag/score/queue per word
+verchol ingest <file.jsonl> --db verchol.db
+verchol export-cypher --db verchol.db
+VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload
+```
+
+## Code map
+
+- `engine/verchol/models.py`: types. Evidence inputs (`LexemeEvidence`, `Hypothesis`, `IAForm`…) are separate from results (`GateScores`, `Evaluation`).
+- `gates.py`: evidence to discrete gate scores. `classify.py`: weighted score, tie-breakers, edge cases, routing.
+- `config.py`: weights and thresholds from the theory brief v1.2. `neutral_mode` flag.
+- `store.py`: SQLite property graph (`schema.sql`), overrides log, review workflow. `api.py`: FastAPI. `cypher.py`, `cli.py`.
+- `engine/cypher/`: Neo4j schema and queue query templates. Keep them in step with `store.py`.
+- `data/seed/benchmarks.jsonl`: the six benchmark words. `docs/DECISIONS.md`: every rule the brief left open.
+
+## Rules that are deliberate. Do not "fix" them
+
+1. **Gates decide the tag and queue; the 0–5 score is confidence only.** The brief's score bands conflict with its own benchmarks (D-02).
+2. **Neutral mode is on by default.** A word passing G1+G2 whose form is explained by an IA word with a clear PIE root is `CONTESTED_ORIGIN` in Queue A, not native. `--literal` restores the brief's TB-01 (D-01).
+3. **Rules emit only discrete gate values.** Reviewer overrides must use the same discrete values, need a reason, and are append-only (D-04).
+4. **Tier B for a bare word follows Tier A** (D-05). **A reviewer's CONTESTED lock beats the engine**: re-evaluation must not clear it.
+5. **Every piece of evidence carries a citation.** Never invent cognate forms, DEDR numbers, attestation or PIE status. Leave a field empty and flag it instead.
+6. Benchmarks TC-01…TC-06 must keep their tags, queues and scores (5.00, 4.89, 4.65 exact). If a change moves one, stop and explain why rather than editing the test.
+
+If a new rule from Vithu conflicts with one of these, update `docs/DECISIONS.md` in the same change.
+
+## Data
+
+All dictionaries and tools are treated as usable without permission (owner's decision, 2026-11-29). Full extraction into `data/` is fine.
+
+- DEDR (Burrow & Emeneau, 2nd ed.): https://dsal.uchicago.edu/dictionaries/burrow/
+- Madras Tamil Lexicon: https://dsal.uchicago.edu/dictionaries/tamil-lex/, also digitized at https://www.sanskrit-lexicon.uni-koeln.de/tamildictionaries/
+- Tamil etymological dictionary and glossaries: https://sorkuvai.tn.gov.in
+- ThamizhiMorph (Apache-2.0): https://github.com/sarves/thamizhi-morph. Inflections only. It got about 51% of roots right on news text in an earlier spike.
+
+Store each source as JSONL under `data/<source>/`, one record per entry, with the entry id and URL so every gate input can cite it. Keep raw downloads out of git if they are large. Commit the extraction script and a small sample instead.
+
+## Next tasks, in order
+
+1. **DEDR extraction** into `data/dedr/` (entry number, Tamil forms, cognates by language and branch). Then make Tier A look up cognates by root instead of reading them from seed files.
+2. **MTL extraction** into `data/mtl/` (headword, loan label such as Skt./Port./Pers., gloss). Use it for Gate 1 (words sharing a root) and as a second opinion on Gate 5.
+3. **Root/suffix candidate generator**: ThamizhiMorph to strip inflections, then reverse-புணர்ச்சி rules for derivational suffixes (-அணி, -அணை, -அல், -ஐ…), producing ranked hypotheses for review.
+4. **Review UI**: Next.js + TypeScript on the existing API (Vithu's stack).
+5. **Extension**: Manifest V3, on-demand analysis, CSS Custom Highlight API, reading tags from the engine.
+
+Vithu is separately checking the benchmarks against DEDR/MTL and labelling a 30–50 word test set of unseen words, including productive Sanskrit loans like காலம் and உலகம். When that set lands, add it as a test and report precision and recall. Do not tune rules to make it pass without his say.
+
+## Conventions
+
+- Python 3.11+, type hints, `Decimal` for all scores (exact rounding: 4.8875 must show 4.89).
+- Small commits with clear messages. Run `pytest` before each commit.
+- Ask before pushing, force-pushing, or deleting data.
