@@ -1,4 +1,4 @@
-"""Parse cached DEDR pages (scripts/fetch_dedr.py) into data/dedr/dedr.jsonl.
+"""Parse cached DEDR pages (scripts/fetch_dsal.py) into data/dedr/dedr.jsonl.
 
 Follows DEDR's own conventions (front matter, section numbers in brackets):
 

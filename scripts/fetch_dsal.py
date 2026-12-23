@@ -1,4 +1,4 @@
-"""Download DEDR pages from DSAL into data/raw/dedr/ (git-ignored).
+"""Download a dictionary's pages from DSAL into data/raw/<source>/ (git-ignored).
 
 Slow on purpose: one request every --delay seconds, and cached pages are never
 fetched again. The site's robots.txt disallows /cgi-bin/ for crawlers; the
@@ -13,14 +13,15 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-URL = "https://dsal.uchicago.edu/cgi-bin/app/burrow_query.py?page={}"
-OUT = Path(__file__).resolve().parents[1] / "data" / "raw" / "dedr"
+URL = "https://dsal.uchicago.edu/cgi-bin/app/{}_query.py?page={}"
+SOURCES = {"dedr": ("burrow", 514), "mtl": ("tamil-lex", 4351)}  # app name, last page
+RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
 
 
-def fetch(page: int, tries: int = 4) -> str:
+def fetch(app: str, page: int, tries: int = 4) -> str:
     for n in range(tries):
         try:
-            with urllib.request.urlopen(URL.format(page), timeout=60) as r:
+            with urllib.request.urlopen(URL.format(app, page), timeout=60) as r:
                 return r.read().decode("utf-8")
         except (urllib.error.URLError, TimeoutError):
             if n == tries - 1:
@@ -31,17 +32,20 @@ def fetch(page: int, tries: int = 4) -> str:
 
 def main() -> None:
     p = argparse.ArgumentParser()
+    p.add_argument("source", choices=SOURCES)
     p.add_argument("--first", type=int, default=1)
-    p.add_argument("--last", type=int, default=514)  # 514 is the last page
+    p.add_argument("--last", type=int)
     p.add_argument("--delay", type=float, default=2.0)
     a = p.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
-    for page in range(a.first, a.last + 1):
-        f = OUT / f"{page:04d}.html"
+    app, last = SOURCES[a.source]
+    out = RAW / a.source
+    out.mkdir(parents=True, exist_ok=True)
+    for page in range(a.first, (a.last or last) + 1):
+        f = out / f"{page:04d}.html"
         if f.exists():
             continue
-        html = fetch(page)
-        if 'class="new_p"' not in html and 'class="p"' not in html and f"Page {page}" not in html:
+        html = fetch(app, page)
+        if f"Page {page}" not in html:
             raise SystemExit(f"page {page}: unexpected content")
         f.write_text(html, encoding="utf-8")
         if page % 50 == 0:
