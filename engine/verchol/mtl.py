@@ -15,7 +15,7 @@ from typing import Any
 from .models import LexemeEvidence
 
 
-def _key(form: str) -> str:
+def word_key(form: str) -> str:
     """Bare word: no homonym number, no bracketed variant, no infinitive ending."""
     form = re.sub(r"[¹²³⁴⁵⁶⁷⁸⁹⁰\s]|\([^)]*\)|\[[^\]]*\]", "", form)
     stem, _, ending = form.partition("-")
@@ -43,7 +43,7 @@ class MtlLexicon:
         self.by_word: dict[str, list[dict[str, Any]]] = {}
         self.by_root: dict[str, dict[str, list[str]]] = {}
         for r in records:
-            self.by_word.setdefault(_key(r["headword"]), []).append(r)
+            self.by_word.setdefault(word_key(r["headword"]), []).append(r)
             head = (r.get("origin") or [{}])[0]
             if (
                 head.get("language") == "Tamil"
@@ -51,7 +51,7 @@ class MtlLexicon:
                 and r["certainty"] in ("certain", "probable")
                 and not head.get("id_suspect")
             ):
-                words = self.by_root.setdefault(_key(head["form"]), {}).setdefault(head["form"], [])
+                words = self.by_root.setdefault(word_key(head["form"]), {}).setdefault(head["form"], [])
                 if _name(r) not in words:
                     words.append(_name(r))
 
@@ -67,7 +67,7 @@ class MtlLexicon:
 
     def find(self, word: str) -> list[dict[str, Any]]:
         """Every entry for a word in Tamil script, homonyms included."""
-        return list(self.by_word.get(_key(word), []))
+        return list(self.by_word.get(word_key(word), []))
 
     def sharing_root(self, root: str) -> dict[str, list[str]]:
         """Words the Lexicon derives from ``root``, compounds included, by the root as printed.
@@ -75,7 +75,7 @@ class MtlLexicon:
         Homonymous roots (பூ- "blossom", பூ³ "flower") stay apart: joining them is a
         linguistic call. Doubtful origins and mere comparisons are left out.
         """
-        return {k: list(v) for k, v in self.by_root.get(_key(root), {}).items()}
+        return {k: list(v) for k, v in self.by_root.get(word_key(root), {}).items()}
 
     def flags(self, ev: LexemeEvidence) -> dict[int, tuple[str, ...]]:
         """Per hypothesis rank: the word's printed origins (Gate 5), the root's family (Gate 1)."""
