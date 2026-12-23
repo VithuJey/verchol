@@ -77,7 +77,7 @@ The brief names EC-G5-01 to EC-G5-05 but lists four bullets. v0.1 numbers them: 
 With `--dedr <dir>` (or `VERCHOL_DEDR` for the API), a root is matched against the Tamil forms of the extracted DEDR entries, by exact transliteration. Without the flag nothing changes.
 
 - Exactly one entry: its non-Tamil forms replace the cognates supplied with the word, cited by entry number.
-- No entry, or several homonymous entries: the supplied cognates are kept and the evaluation is flagged `DEDR_NOT_FOUND` or `DEDR_AMBIGUOUS:<entries>`. The engine never picks a homonym. A hypothesis can pin one with `dedr_entry`.
+- No entry, or several homonymous entries: the supplied cognates are kept and the evaluation is flagged `DEDR_NOT_FOUND` or `DEDR_AMBIGUOUS:<entries>`. The engine never picks a homonym. A hypothesis can pin one with `dedr_entry`. Pinned by the owner in the benchmarks: நீர் to 3690 (water) and பூ to 4345 (flower).
 
 - A match only in the appendix is flagged `DEDR_NON_DRAVIDIAN:<entry>` and supplies no cognates (D-13).
 
