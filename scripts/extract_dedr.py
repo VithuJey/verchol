@@ -46,6 +46,7 @@ SIGLA = re.compile(
     r"(?<!\w)(" + "|".join(re.escape(s) for s in sorted(LANGUAGES, key=len, reverse=True)) + r")(?!\w)"
 )
 
+LONG_SHORT = re.compile("\u0304\u0306|\u0306\u0304")  # macron + breve
 DOUBT = re.compile(r"(?:^|[\s;,.])\?\s*$")  # a free-standing "?", not a gloss like "who?"
 
 # Section 51: groups 1-5557, no 4054 (moved to App. 46), plus 13 "A" numbers.
@@ -57,57 +58,66 @@ EXPECTED = (
 
 
 class Runs(HTMLParser):
-    """Entry markup -> [(text, bold, italic)]. Tags may overlap, so count depth per tag."""
+    """Entry markup -> [(text, bold, italic)]. Tags overlap and are sometimes left open,
+    so each is a switch, not a stack."""
 
     def __init__(self, markup: str):
         super().__init__(convert_charrefs=True)
-        self.depth: Counter[str] = Counter()
+        self.on: Counter[str] = Counter()
         self.runs: list[tuple[str, bool, bool]] = []
         self.feed(markup)
         self.close()
 
     def handle_starttag(self, tag, attrs):
-        self.depth[tag] += 1
+        self.on[tag] = 1
 
     def handle_endtag(self, tag):
-        self.depth[tag] = max(0, self.depth[tag] - 1)
+        self.on[tag] = 0
 
     def handle_data(self, data):
-        if self.depth["number"]:
+        if self.on["number"]:
             return
-        if self.depth["super"] or self.depth["sup"]:
+        if self.on["super"] or self.on["sup"]:
             data = f"\x02{data}\x02"  # homonym / source index, not part of a form
-        if self.depth["at"]:
+        if self.on["at"]:
             data = "\ufffd"  # a glyph DSAL has not encoded; kept visible, not guessed
-        self.runs.append((data, self.depth["b"] > 0, self.depth["i"] > 0))
+        self.runs.append((data, self.on["b"] > 0, self.on["i"] > 0))
 
 
 def variants(form: str) -> list[str]:
-    """Expand optional phonemes and either-length vowels (section 47)."""
+    """Expand optional phonemes, "k(r)uḷḷu" / "vār(u)", and either-length vowels (section 47)."""
     form = unicodedata.normalize("NFD", form)
     outs = [form]
-    if re.search(r"\w\(\w+\)|\(\w+\)\w", form):
-        outs = [re.sub(r"\((\w[^()]*)\)", r"\1", form), re.sub(r"\(\w[^()]*\)", "", form)]
+    if re.search(r"\([^()\s]+\)", form):
+        outs = [re.sub(r"[()]", "", form), re.sub(r"\([^()\s]+\)", "", form)]
     res: list[str] = []
     for o in outs:
-        if "\u0304\u0306" in o or "\u0306\u0304" in o:
-            both = re.compile("\u0304\u0306|\u0306\u0304")
-            res += [both.sub("\u0304", o), both.sub("", o)]
+        if LONG_SHORT.search(o):
+            res += [LONG_SHORT.sub("\u0304", o), LONG_SHORT.sub("", o)]
         else:
             res.append(o)
     return [unicodedata.normalize("NFC", r) for r in res]
+
+
+# English in bold is a markup slip in the source, not a form.
+ENGLISH = re.compile(r"(?:^|\s)(?:the|of|to|with|from|is|are|used|usually|also|by|for)(?:\s|$)")
+dropped: list[str] = []
 
 
 def split_forms(bold: str) -> list[str]:
     bold = re.sub("\x02[^\x02]*\x02", "", bold)
     # "(ōti-)", "(-pp-, -tt-)", "[...]" are stems and remarks, not citation forms;
     # a bracket glued to a letter, "k(r)uḷḷu", is an optional phoneme.
-    bold = re.sub(r"(?<![^\s,;])\([^()]*\)(?!\w)|\[[^\]]*\]?", " ", bold)
+    bold = re.sub(r"(?<![^\s,;])\([^()]*\)(?=[\s,;.]|$)|\([^()]*\s[^()]*\)|\[[^\]]*\]?", " ", bold)
     out: list[str] = []
-    for part in re.split(r"[,;/]", bold):
+    for part in re.split(r"[,;/=]|(?:^|\s)or\s", bold):
         part = re.sub(r"\s*·\s*", "·", part)  # length mark printed with spaces in the appendix
-        part = re.sub(r"\s+", " ", part).strip(" .:?!=()'\"")
-        if part and re.search(r"\w", part) and not re.search(r"\d|^DED", part):
+        part = re.sub(r"\s+", " ", part).strip(" .:?!'\"")
+        if part.count("(") != part.count(")"):
+            part = part.strip("()")
+        if " " in part and (ENGLISH.search(part) or part.count(" ") > 3):
+            dropped.append(part)
+        elif part and re.search(r"\w", part) and not re.search(r"\d|^DED", part):
             out += [v for v in variants(part) if v not in out]
     return out
 
@@ -119,6 +129,17 @@ def siglum(text: str) -> re.Match | None:
         if text.count("(", 0, m.start()) <= text.count(")", 0, m.start()):
             found = m
     return found
+
+
+# DSAL sometimes loses the italics of a siglum. In plain text it is one only when
+# it opens a sentence and directly precedes the forms: "... id. Go. (Mu.) <b>".
+PLAIN_SIGLUM = re.compile(
+    r"(?:^\s*|[.;\])]\s+|\?\s*)(" + SIGLA.pattern[len(r"(?<!\w)(") : -len(r")(?!\w)")] + r")\s*(?:\([^()]*\)\s*)*$"
+)
+CROSS_REF = re.compile(r"\b(?:[Cc]f\.|[Ss]ee|or with|go with|with (?:group )?\d+)(?:\W|$)")
+POINTS_ELSEWHERE = re.compile(r"(?:\d[A-Z]?|\b[Cc]f\.|\b[Ss]ee|\bwith|\band)\s*$")
+# The Indo-Aryan note follows a finished sentence; "avaṉ/avvōṉ" and "iv/ ivai" are alternatives.
+IA_NOTE = re.compile(r"(?:^|\s)/\s*(?=[A-Z(\[])|\s/\s*$")
 
 
 def close_bracket(text: str, depth: int) -> tuple[str, int]:
@@ -144,6 +165,7 @@ def open_bracket(text: str) -> tuple[str, int]:
 def parse_entry(markup: str) -> list[dict]:
     runs: list[list] = []
     for text, bold, italic in Runs(markup).runs:  # join neighbours of one style
+        bold = bold and not italic  # italics are sigla, species or grammar, bold or not
         if runs and runs[-1][1:] == [bold, italic]:
             runs[-1][0] += text
         else:
@@ -154,42 +176,81 @@ def parse_entry(markup: str) -> list[dict]:
     doubtful_lang = doubtful_form = cross_ref = False
     depth = 0  # open brackets carried over from earlier runs
     prev = ""
+
+    def add(text: str) -> None:
+        nonlocal doubtful_form
+        if not lang or cross_ref:
+            return
+        language, branch = LANGUAGES[lang]
+        for form in split_forms(text):
+            rec = {"language": language, "branch": branch, "form": form}
+            if doubtful_lang or doubtful_form:
+                rec["doubtful"] = True
+            if rec not in forms:
+                forms.append(rec)
+            doubtful_form = False
+
+    after_siglum = False
     for text, bold, italic in runs:
+        # A bracket the source never closes must not swallow the next language.
+        if depth and italic and SIGLA.fullmatch(text.strip()) and re.search(r"[.;]\s*$", prev):
+            depth = 0
         if depth:
+            whole = text
             text, depth = close_bracket(text, depth)
             if depth:
+                prev = whole
                 continue
         text, depth = open_bracket(text)
         if italic:
             if m := siglum(text):
-                lang = m[1]
+                before = text[: m.start()].strip() or prev
+                if POINTS_ELSEWHERE.search(before):
+                    cross_ref = True
+                else:
+                    lang = m[1]
+                    doubtful_lang = bool(DOUBT.search(before))
+                    doubtful_form = cross_ref = False
+                    after_siglum = not text[m.end() :].strip()
+                    prev = text
+                    continue
+        elif bold:
+            note = re.search(r"\s/\s", text) if re.search(r"\s/\s+(?:Cf\.|Skt\.)", text) else None
+            if note:
+                text = text[: note.start()]
+            # A siglum caught inside the bold: "<b>Ka. aḍalu</b>".
+            pos = 0
+            for m in re.finditer(r"(?:^|(?<=\s))(?:" + SIGLA.pattern + r")(?=\s|$)", text):
+                add(text[pos : m.start()])
+                lang, pos = m[1], m.end()
                 doubtful_lang = bool(DOUBT.search(text[: m.start()] or prev))
                 doubtful_form = cross_ref = False
-            prev = text
-            continue
-        ia_note = re.search(r"(?:^|\s)/(?:\s|$)", text)
-        if ia_note:
-            text = text[: ia_note.start()]
-        if not bold:
+            add(text[pos:])
+            if note:
+                break
+        else:
+            note = IA_NOTE.search(text)
+            if note:
+                break
             if lang == "Nk." and re.match(r"\s*\(Ch\.\)", text):
                 lang = "Nk. (Ch.)"
             if re.search(r"\bDED[SN]?\b|\bDEN\b", text):
                 break
-            if re.search(r"\b(?:[Cc]f\.|[Ss]ee|or with)(?:\s|$)", text):
-                cross_ref = True  # the forms that follow belong to another group
             doubtful_form = bool(DOUBT.search(text))
-        elif lang and not cross_ref:
-            language, branch = LANGUAGES[lang]
-            for form in split_forms(text):
-                rec = {"language": language, "branch": branch, "form": form}
-                if doubtful_lang or doubtful_form:
-                    rec["doubtful"] = True
-                if rec not in forms:
-                    forms.append(rec)
-                doubtful_form = False
-        prev = text
-        if ia_note:
-            break
+            m = PLAIN_SIGLUM.search(text)
+            if m and not text[: m.start(1)].strip() and not re.search(r"(?<![Cc]f)[.;)\]?]\s*$", prev):
+                m = None  # mid-sentence: the name belongs to a remark
+            if after_siglum and (words := re.match(r"\s*([^\s,.;(]+(?:, [^\s,.;(]+)*)(?:\.|\s*\(|\s*$)", text)):
+                add(words[1])  # forms whose bold is missing (entries 475, 812)
+            if m and not re.search(r"\b[Cc]f\.\s*$", text[: m.start(1)]):
+                lang = m[1]
+                doubtful_lang = bool(DOUBT.search(text[: m.start(1)] or prev))
+                doubtful_form = cross_ref = False
+            elif CROSS_REF.search(text):
+                cross_ref = True  # the forms that follow belong to another group
+        if text.strip():
+            after_siglum = False
+        prev = text or prev
     return forms
 
 
@@ -200,12 +261,18 @@ def main() -> None:
         n = int(page.stem)
         for markup in re.findall(r'<span class="new_p">(.*?)</span>', page.read_text(encoding="utf-8"), re.S):
             m = re.match(r"\s*<number>\s*(\S+?)\s*</number>", markup)
-            if not m:
-                raise SystemExit(f"page {n}: entry without a number: {markup[:80]}")
+            if not m:  # section (b), (c)... of the entry above
+                if not re.match(r"\s*(?:<[^>]+>|\()*\s*[a-z]\W", markup):
+                    print(f"page {n}: unnumbered block added to {records[-1]['entry']}: {markup[:90]}")
+                records[-1]["forms"] += [f for f in parse_entry(markup) if f not in records[-1]["forms"]]
+                continue
             appendix = n >= 509  # front matter: Appendix starts on p. 509
             if appendix and int(re.match(r"\d+", m[1])[0]) > 61:
                 appendix = False  # last main groups share page 509
-            rec = {"entry": f"App. {m[1]}" if appendix else m[1], "url": URL.format(n),
+            number = f"App. {m[1]}" if appendix else m[1]
+            if records and records[-1]["entry"] == number:
+                continue  # entries with sections are printed again for each one
+            rec = {"entry": number, "url": URL.format(n),
                    "forms": parse_entry(markup)}
             if appendix:
                 rec["appendix"] = True
@@ -214,6 +281,7 @@ def main() -> None:
     print("missing entries:", sorted(EXPECTED - found.keys()) or "none")
     print("unexpected entries:", sorted(found.keys() - EXPECTED) or "none")
     print("duplicate entries:", sorted(k for k, n in found.items() if n > 1) or "none")
+    print(f"dropped as English: {len(dropped)}", *dropped, sep="\n  ")
     print("entries without forms:", [r["entry"] for r in records if not r["forms"]] or "none")
     OUT.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
     print(f"{len(records)} entries, {sum(len(r['forms']) for r in records)} forms -> {OUT.relative_to(ROOT)}")

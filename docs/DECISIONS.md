@@ -93,6 +93,7 @@ Stored evidence stays as supplied; the lookup is applied each time it is read.
 - Cross-references ("Cf. 984 Ta. oy") belong to another group and are left out.
 - DEDR's `r̤` and ISO 15919 `ḻ` (ழ) are treated as the same letter when matching.
 - `�` marks a glyph the online edition has not encoded.
+- Entries printed in sections (a), (b)... are one entry. English glosses that the online edition printed in bold are dropped, and the script lists them.
 
 Two choices are Verchol's, not DEDR's, and are open for review:
 
