@@ -13,6 +13,7 @@ from verchol.morph import ThamizhiMorph
 from verchol.mtl import MtlLexicon
 from verchol.origin import Label, OriginEngine
 from verchol.reviews import ReviewLog
+from verchol.sorkuvai import EtymologicalDictionary
 from verchol.translit import translit
 
 DATA = Path(__file__).resolve().parents[2] / "data"
@@ -149,10 +150,16 @@ def test_api_review_is_appended(tmp_path):
     log = ReviewLog(tmp_path / "r" / "origin.jsonl")
     e = engine([rec("அகம்", "House"), rec("அகத்தி", "A", "Tamil", "அகம்")])
     api.app.dependency_overrides[api.get_origin] = lambda: (e, log)
+    etymology = EtymologicalDictionary(tmp_path / "e.jsonl", lambda w: {"status": "Limit Exceeded"})
+    api.app.dependency_overrides[api.get_etymology] = lambda: etymology
     try:
         c = TestClient(api.app)
         item = c.get("/origin/queue").json()["items"][0]
-        assert c.get("/origin/question", params={"id": item["id"]}).json()["form"] == "அகம்"
+        question = c.get("/origin/question", params={"id": item["id"]}).json()
+        assert (question["form"], question["word"], question["etymology"]) == ("அகம்", "அகம்", None)
+        assert c.post("/origin/etymology", json={"word": "அகம்"}).status_code == 503
+        assert c.post("/origin/etymology", json={"word": "அகம்&x=1"}).status_code == 422
+        assert "app.js" in c.get("/").text and c.get("/app.js").status_code == 200
         body = {"id": item["id"], "label": "tamil", "reason": "x", "reviewer": "V"}
         assert c.post("/origin/reviews", json={**body, "id": "mtl:0:x"}).status_code == 404
         assert c.post("/origin/reviews", json={**body, "reason": " "}).status_code == 422

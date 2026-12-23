@@ -8,10 +8,10 @@ version = "0.1.0"
 description = "Root-first etymological engine for Tamil: 5-gate scoring, review queues, property graph"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-dependencies = ["fastapi>=0.110", "pydantic>=2"]
+dependencies = ["fastapi>=0.110", "pydantic>=2", "uvicorn>=0.29"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27", "uvicorn>=0.29"]
+dev = ["pytest>=8", "httpx>=0.27"]
 
 [project.scripts]
 verchol = "verchol.cli:main"
@@ -20,7 +20,7 @@ verchol = "verchol.cli:main"
 packages = ["verchol"]
 
 [tool.setuptools.package-data]
-verchol = ["schema.sql"]
+verchol = ["schema.sql", "page/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

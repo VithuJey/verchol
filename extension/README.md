@@ -13,7 +13,7 @@ Tamil and unclear words are not marked. An unmarked word is therefore not proven
 
 ## Use
 
-1. Start the engine: `cd engine && uvicorn verchol.api:app`.
+1. Start the engine: `verchol serve`.
 2. In Chrome 128 or later, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick this folder.
 3. Open a Tamil page and click the Verchol button. Click again to remove the marks. The first click after starting the engine takes up to 20 seconds.
 

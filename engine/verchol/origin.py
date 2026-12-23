@@ -16,6 +16,7 @@ review of a root settles every word built on it.
 from __future__ import annotations
 
 import re
+import shutil
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Iterable
@@ -25,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from .dedr import DedrLexicon, dedr_key
+from .endings import strip
 from .morph import ThamizhiMorph
 from .mtl import MtlLexicon
 from .translit import translit
@@ -129,6 +131,11 @@ def _head(form: str) -> tuple[str, str, bool]:
     return stem, number, bool(hyphen)
 
 
+def bare_stem(form: str) -> str:
+    """The word without homonym number and dictionary ending."""
+    return _head(form)[0]
+
+
 def _roman(text: str) -> str:
     return re.sub(r"[^\w\u0300-\u036f]", "", unicodedata.normalize("NFC", text))
 
@@ -205,6 +212,7 @@ class OriginEngine:
             for roman in {_roman(r.get("translit", "")), translit(stem)}:
                 if roman:
                     self.by_roman[roman].append(i)
+        self.kinds = {(translit(e.stem), self._kind(e)) for e in self.entries}
         self.dedr_meaning: dict[str, list[tuple[str, dict[str, Any], frozenset[str]]]] = defaultdict(list)
         for n, e in dedr.entries.items():
             tamil = [f for f in e["forms"] if f["language"] == "Tamil" and not f.get("doubtful")]
@@ -223,7 +231,15 @@ class OriginEngine:
     @classmethod
     def load(cls, dedr: str | Path, mtl: str | Path, morph: str | Path | None = None,
              reviews: Iterable[dict[str, Any]] = ()) -> OriginEngine:
-        return cls(MtlLexicon.load(mtl), DedrLexicon.load(dedr), ThamizhiMorph(morph) if morph else None, reviews)
+        """``morph`` is used only where foma is installed."""
+        use_morph = morph and shutil.which("flookup")
+        return cls(MtlLexicon.load(mtl), DedrLexicon.load(dedr), ThamizhiMorph(morph) if use_morph else None, reviews)
+
+    @staticmethod
+    def _kind(e: _Entry) -> str:
+        if not e.verb:
+            return "noun"
+        return "strong" if re.search("த்த(?:ல்|\\[)", e.r["headword"]) else "weak"
 
     # ---------- public ----------
 
@@ -259,12 +275,12 @@ class OriginEngine:
                 hits = [i for i in self.by_stem.get(a.lemma, ()) if self.entries[i].verb == verb]
                 found += [i for i in hits if i not in found]
         note = ""
-        if not found and self.morph:
-            for a in self.morph.guess(word):
-                found += [i for i in self.by_stem.get(a.lemma, ()) if not self.entries[i].verb and i not in found]
-                note = f"read as {a.lemma} + ending"
-                if found:
-                    break
+        if not found:
+            for stem, verb in strip(translit(word), lambda s, kind: (s, kind) in self.kinds):
+                found += [i for i in self.by_roman[stem] if self.entries[i].verb == verb and i not in found
+                          and translit(self.entries[i].stem) == stem]
+            if found:
+                note = "ending removed"
         if found:
             senses = tuple(self._sense(i) for i in found)
             labels = {s.decision.label for s in senses}

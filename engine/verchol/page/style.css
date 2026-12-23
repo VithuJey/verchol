@@ -8,8 +8,8 @@
   --other_dravidian: #2b58ab;
   --foreign: #a52a4d;
   --unclear: #7b8883;
-  --ui: var(--font-ui), system-ui, sans-serif;
-  --text: var(--font-text), "Noto Serif Tamil", serif;
+  --ui: "Anek Tamil", system-ui, sans-serif;
+  --text: "Tiro Tamil", "Noto Serif Tamil", serif;
   color-scheme: light;
 }
 
@@ -59,13 +59,18 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 .queue-form { font: 1.15rem/1.5 var(--text); overflow-wrap: anywhere; }
 .queue-words { color: var(--soft); font-variant-numeric: tabular-nums; }
 .queue-gloss { grid-column: 1 / -1; color: var(--soft); font-size: 0.9rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.more { margin: 0.75rem 1.25rem 1.5rem; padding: 0.4rem 0.9rem; border: 1px solid var(--soft); border-radius: 4px; background: none; }
+.plain { padding: 0.4rem 0.9rem; border: 1px solid var(--soft); border-radius: 4px; background: none; }
+.more { margin: 0.75rem 1.25rem 1.5rem; }
+.caution { font-size: 0.9rem; margin-bottom: 0.8rem; }
 
 .question { display: flex; flex-direction: column; padding: 2rem 2.5rem 0; overflow-y: auto; }
+.question-body { display: flex; flex-direction: column; flex: 1; }
+[hidden] { display: none !important; }
+[inert] { opacity: 0.5; }
 .question h1, .lookup h1 { font-size: clamp(2.4rem, 5vw, 4rem); font-weight: 400; line-height: 1.45; overflow-wrap: anywhere; }
 .lead { margin-top: 0.75rem; font-size: 1.15rem; max-width: 65ch; }
 .warning { margin-top: 0.5rem; max-width: 65ch; padding-left: 0.9rem; border-left: 4px solid var(--foreign); }
-.evidence { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; margin-block: 2rem; }
+.evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 2rem 2.5rem; margin-block: 2rem; }
 .evidence h2, .waiting h2 { font-size: 1.05rem; font-weight: 650; margin-bottom: 0.6rem; }
 .quote { font: 1.05rem/1.55 var(--text); max-width: 65ch; overflow-wrap: anywhere; }
 .none { color: var(--soft); }

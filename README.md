@@ -7,7 +7,7 @@ Verchol is an etymological engine for Tamil. For any word it answers: is it **Ta
 It has three parts:
 
 - **`engine/`**: the engine and its API (Python).
-- **`web/`**: a page for reviewing what the dictionaries leave unclear (Next.js).
+- **Review page**: for deciding what the dictionaries leave unclear. Plain HTML, CSS and JavaScript, served by the engine.
 - **`extension/`**: a Chrome extension that marks foreign and hybrid words on Tamil web pages. See its [README](extension/README.md).
 
 ## How it decides
@@ -66,27 +66,28 @@ The evidence behind these six words is taken from the theory brief and has not y
 cd engine
 pip install -e ".[dev]"
 pytest                                            # run the tests
-verchol origin எலிப்பாஷாணம் காலத்தில்              # needs foma's flookup; --no-morph does without
+verchol origin எலிப்பாஷாணம் காலத்தில்              # which source says so
 verchol queue --top 30                            # roots that settle the most unclear words
 verchol review <id> tamil --reason "…" --reviewer <name>
 verchol evaluate ../data/seed/benchmarks.jsonl    # score the benchmark words with the five gates
 verchol ingest ../data/seed/benchmarks.jsonl --db verchol.db
 verchol export-cypher --db verchol.db > graph.cypher
-VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload   # review API at /docs
+VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload   # while changing the code; API at /docs
 ```
 
 Add `--literal` to any command to apply tie-breaker TB-01 exactly as the brief states it. See D-01.
 
 ## Review page
 
-Lists the unclear roots, most used first, with what both dictionaries say. One click, or keys 1 to 4, settles a root and every word that waits for it. It also lists where the two dictionaries disagree, and looks up single words.
+Lists the unclear roots, most used first, with what both dictionaries say. A button also asks the Tamil Etymological Dictionary (sorkuvai.tn.gov.in), which is shown but never decides ([D-19](docs/DECISIONS.md)). One click, or keys 1 to 4, settles a root and every word that waits for it. It also lists where the two dictionaries disagree, and looks up single words.
 
 ```bash
-cd engine && uvicorn verchol.api:app             # first request takes up to 20 seconds
-cd web && npm install && npm run dev             # http://localhost:3000
+verchol serve             # then open http://127.0.0.1:8000; the first list takes up to 20 seconds
 ```
 
-Decisions are appended to `data/reviews/origin.jsonl`. Commit that file to keep them. Set `VERCHOL_API` if the engine is not on port 8000. Without foma, start the engine with `VERCHOL_MORPH=""`; words are then looked up as written.
+Decisions are appended to `data/reviews/origin.jsonl`. Commit that file to keep them. Answers from the Etymological Dictionary are kept in `data/sorkuvai/`.
+
+[foma](https://fomafst.github.io) is optional (`apt install foma`, `brew install foma`). With it, ThamizhiMorph also reads some pronouns and irregular verbs that the engine's own rules miss.
 
 ## Review workflow of the five gates
 
@@ -104,7 +105,8 @@ If two reviewers give different tags, the word is locked as `CONTESTED_ORIGIN` a
 
 ```
 engine/
-  verchol/      origin (Tamil, foreign or hybrid), mtl, dedr, morph (lookups), reviews,
+  verchol/      origin (Tamil, foreign or hybrid), mtl, dedr, sorkuvai (dictionaries),
+                endings, morph (remove endings), reviews, page/ (review page),
                 models, gates, classify (rules), store (SQLite graph), api, cli, cypher export
   cypher/       Neo4j/Memgraph schema and queue query templates
   tests/        benchmarks TC-01–06, edge cases EC-G5-01–05, tie-breakers, store and API
@@ -112,7 +114,6 @@ data/seed/      benchmarks.jsonl, the six benchmark words with cited evidence
 data/           dedr, mtl, thamizhi-morph: extracted dictionaries and morphology models
 scripts/        fetch and extract the dictionaries
 docs/           PLAN.md, DECISIONS.md
-web/            review page (Next.js)
 extension/      Chrome extension (Manifest V3)
 ```
 

@@ -1,4 +1,4 @@
-"""Command line: verchol origin | queue | review | evaluate | ingest | export-cypher"""
+"""Command line: verchol serve | origin | queue | review | evaluate | ingest | export-cypher"""
 
 from __future__ import annotations
 
@@ -45,8 +45,15 @@ def main(argv: list[str] | None = None) -> int:
     for s in (o, q, r):
         s.add_argument("--data", type=Path, default=DATA, help="directory holding dedr/, mtl/, thamizhi-morph/")
         s.add_argument("--reviews", type=Path, help="default: <data>/reviews/origin.jsonl")
-    o.add_argument("--no-morph", action="store_true", help="look words up as written; does not need foma")
+    o.add_argument("--no-morph", action="store_true", help="do not use ThamizhiMorph even if foma is installed")
+    w = sub.add_parser("serve", help="start the engine and the review page")
+    w.add_argument("--port", type=int, default=8000)
     a = p.parse_args(argv)
+    if a.cmd == "serve":
+        import uvicorn
+        print(f"Review page: http://127.0.0.1:{a.port}")
+        uvicorn.run("verchol.api:app", host="127.0.0.1", port=a.port, log_level="warning")
+        return 0
     if a.cmd in ("origin", "queue", "review"):
         return _origin(a)
     cfg = BRIEF_LITERAL_CONFIG if a.literal else DEFAULT_CONFIG

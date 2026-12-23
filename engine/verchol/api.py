@@ -10,13 +10,15 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .dedr import DedrLexicon
 from .models import Queue
 from .mtl import MtlLexicon
-from .origin import OriginEngine
+from .origin import OriginEngine, bare_stem
 from .reviews import ReviewLog
+from .sorkuvai import EtymologicalDictionary, Unavailable
 from .store import QUEUE_A_STEPS, ReviewError, GraphStore
 
 app = FastAPI(title="Verchol review API", version="0.1.0")
@@ -45,7 +47,7 @@ _origin_lock = threading.Lock()
 
 
 def get_origin() -> Iterator[tuple[OriginEngine, ReviewLog]]:
-    """Loaded on first use, one request at a time. VERCHOL_MORPH="" looks words up as written (no foma needed)."""
+    """Loaded on first use, one request at a time."""
     global _origin
     with _origin_lock:
         if _origin is None:
@@ -55,6 +57,18 @@ def get_origin() -> Iterator[tuple[OriginEngine, ReviewLog]]:
                 env.get("VERCHOL_DEDR") or DATA / "dedr", env.get("VERCHOL_MTL") or DATA / "mtl",
                 env.get("VERCHOL_MORPH", DATA / "thamizhi-morph") or None, log.read()), log)
         yield _origin
+
+
+_etymology: EtymologicalDictionary | None = None
+_etymology_lock = threading.Lock()  # apart from the engine's: the site can be slow
+
+
+def get_etymology() -> EtymologicalDictionary:
+    global _etymology
+    if _etymology is None:
+        _etymology = EtymologicalDictionary(
+            os.environ.get("VERCHOL_SORKUVAI") or DATA / "sorkuvai" / "sorkuvai.jsonl")
+    return _etymology
 
 
 class OriginReviewIn(BaseModel):
@@ -207,17 +221,37 @@ def origin_queue(limit: int = 50, offset: int = 0, origin=Depends(get_origin)):
 
 
 @app.get("/origin/question")
-def origin_question(id: str, origin=Depends(get_origin)):
+def origin_question(id: str, origin=Depends(get_origin), etymology=Depends(get_etymology)):
     try:
-        return _plain(asdict(origin[0].question(id)))
+        q = origin[0].question(id)
+        word = bare_stem(q.form)
+        known = etymology.known(word)
+        return {**_plain(asdict(q)), "word": word,
+                "etymology": None if known is None else [asdict(e) for e in known]}
     except KeyError as e:
         raise _err(e)
 
 
+class EtymologyIn(BaseModel):
+    word: str = Field(pattern=r"^[\u0b82-\u0bd7]{1,60}$")
+
+
+@app.post("/origin/etymology")
+def origin_etymology(body: EtymologyIn, etymology=Depends(get_etymology)):
+    """Ask the Etymological Dictionary's site, once for each word (D-19)."""
+    with _etymology_lock:
+        try:
+            return [asdict(e) for e in etymology.look_up(body.word)]
+        except Unavailable as e:
+            raise HTTPException(503, str(e))
+
+
 @app.get("/origin/checks")
 def origin_checks(limit: int = 50, offset: int = 0, origin=Depends(get_origin)):
+    """Settled entries where DEDR has the spelling with another meaning."""
     items = origin[0].checks()
-    return {"total": len(items), "items": [_plain(asdict(s)) for s in items[max(offset, 0) :][: max(limit, 0)]]}
+    return {"total": len(items), "items": [
+        {"id": s.id, "form": s.headword, "gloss": s.gloss} for s in items[max(offset, 0) :][: max(limit, 0)]]}
 
 
 @app.post("/origin/reviews")
@@ -256,3 +290,7 @@ def origin_word(word: str, origin=Depends(get_origin)):
     if not word.strip() or len(word.split()) != 1:
         raise HTTPException(422, "One word at a time")
     return _plain(asdict(origin[0].decide(word.strip())))
+
+
+# The review page. Last, so that every address above comes first.
+app.mount("/", StaticFiles(directory=Path(__file__).parent / "page", html=True))

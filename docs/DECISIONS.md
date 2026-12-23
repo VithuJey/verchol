@@ -179,3 +179,26 @@ The 300 most used queue items settle about 6,500 of the 26,000 unsettled entries
 **Reviews** are appended to `data/reviews/origin.jsonl` with a reason, a reviewer and a date, and overrule both dictionaries. The last one on an item counts; `unclear` withdraws it. A review of a `part:` or `which:` item applies to every word waiting for it, so it is right only if the part is the same word in all of them.
 
 **Open, for the owner:** a word whose settled meanings all agree is still `unclear` if any other meaning of the same spelling is unsettled. This holds back 2,407 spellings, common words among them: கடல் "sea" is Tamil, but the supplement also lists கடல் "cow" without an origin; ஒரு, அவன் and கை are alike. Whether the settled meanings should decide is a linguistic call, so nothing was changed.
+
+## D-18 Removing endings (2026-12-23)
+
+`engine/verchol/endings.py` takes off case endings, plurals, clitics, verb endings and helper verbs, and accepts a result only if a dictionary lists it. Verbs must also suit the class the Lexicon prints (`-தல்` or `-த்தல்`). If several readings fit, the one that keeps most of the word wins; ties are all kept and decided as separate meanings. ThamizhiMorph is still asked first where foma is installed. Its guessing model is no longer used, because it cuts words at random (சமத்துவ → சமத்து).
+
+Measured on 1,000 different words from the corrected Tamil sentences in the package `tamilinayavaani` 0.14, none of them used while writing the rules. 109 are listed as they stand. Of the rest, this many were traced to a listed word:
+
+| Tool | Words | Same stem as ThamizhiMorph, where both answer |
+| --- | --- | --- |
+| ThamizhiMorph | 151 | |
+| Snowball Tamil stemmer 3.2.1 | 394 | 70 of 96 |
+| `endings.py` | 488 | 122 of 132 |
+| ThamizhiMorph, then `endings.py` | 507 | |
+
+Tracing a word is not the same as tracing it correctly. ThamizhiMorph is not a judge either, only a second opinion. The correct share needs the owner's test set.
+
+Labels for the same 1,000 words: 374 Tamil, 102 foreign, 15 hybrid, 2 other, 507 unclear. Of the unclear ones, 364 are in neither dictionary (long compounds, names, recent loans) and 126 depend on the meaning.
+
+## D-19 The Tamil Etymological Dictionary is shown, not used (2026-12-23)
+
+The Government of Tamil Nadu's செந்தமிழ்ச் சொற்பிறப்பியல் பேரகரமுதலி answers through https://sorkuvai.tn.gov.in, which has a daily search limit. The review page asks for one word at a time, when the reviewer presses the button, and keeps the answer in `data/sorkuvai/sorkuvai.jsonl`.
+
+It gives origins for many roots the other two leave open. But it also derives from Tamil roots words that the Lexicon calls loans: மூலம் from முல், மணி "gem" from முல், பூசை "worship" from பூசு. Letting it decide would turn many loans into Tamil words, so it changes no label. **Open, for the owner:** its rank among the sources.

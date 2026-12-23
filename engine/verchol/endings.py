@@ -1,0 +1,172 @@
+"""Remove case and verb endings, accepting only what a dictionary lists (DECISIONS.md D-18).
+
+Works on the transliteration. Nouns: ending off, then the stem changes undone (காலத்த்- -> காலம்).
+Verbs: the tense marker must suit the class the Lexicon prints, -தல் or -த்தல், so that
+வருகிறான் finds வரு-தல் and நடக்கிறான் finds நட-த்தல்.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterator
+
+# is it listed? (transliterated stem, "noun" | "weak" | "strong") -> bool
+Listed = Callable[[str, str], bool]
+
+VOWEL = "aāiīuūeēoōAĀIĪUŪEĒOŌ"
+MIN_STEM = 3
+
+_CASES = sorted(
+    "ai āl ōṭu oṭu uṭaṉ uṭaiya il ilē iliruntu iliruntē iṉ iṉatu iṉuṭaiya atu iṭam iṭamiruntu ukku ukkāka ukkāṉa "
+    "ukkuḷ ukkuḷḷē ukkiṭaiyē kku kkāka kkāṉa kkuḷ āka āṉa āy ākavē iṉāl iṉai iṉpaṭi iṟku iṟkāka iṟkāṉa iṟkuḷ "
+    "āṉatu āṉavai āṉavar āṉavarkaḷ illāta illāmal uḷḷa uṭaiyavar uṭaiyavarkaḷ um".split(), key=len, reverse=True)
+_CLITICS = ("um", "ē", "ō", "tāṉ", "āvatu", "ām")
+
+_PERSON = r"(?:ēṉ|āy|āṉ|āḷ|ār|ārkaḷ|ōm|īr|īrkaḷ|aṉar|aṉa|atu|a|avaṉ|avaḷ|avar|avarkaḷ|avai|avaṟṟ|āl|ataṉ|atāl|atai|" \
+          r"ataṟku|ataṟkāka|ataṟkāṉa|atil|atiliruntu|atuṭaṉ|atuṭaṉē|apaṭi|apōtu|āka|ālum|atāka)"
+_NEGATIVE = r"(?:āta|ātu|āmal|ātē|ātīrkaḷ|ātavar|ātavarkaḷ|āviṭṭāl|āviṭil|ātatu|ātatāl)"
+_INFINITIVE = r"(?:a|avē|alām|avum|avillai|aliṉ|āṉ)?"
+_WEAK = re.compile(rf"(?:(?:kiṟ|kiṉṟ|nt|t|iṉ|v){_PERSON}|iya(?:tu|vaṉ|vaḷ|var|varkaḷ|vai|taṉ|tāl|tai|taṟku|til|poḻutu)?|"
+                   rf"i|ntu|tu|um|{_NEGATIVE}|a(?:vē|vum|villai|lām)?|al|tal|utal|ātal|vatu|attakka|pavar|pavarkaḷ|vōr|ñar)$")
+_STRONG = re.compile(rf"(?:(?:kkiṟ|kkiṉṟ|tt|nt|pp){_PERSON}|ttu|ntu|kkum|kk{_NEGATIVE}|kka(?:vē|vum|villai|lām|ttakka)?|"
+                     r"ttal|kkai|ppu|ppavar|ppavarkaḷ|ppōr)$")
+# Verbs added after a participle or an infinitive carry no meaning of their own here.
+_HELPERS = re.compile(
+    r"(?<=[iu])k?(?:k?koṇṭ|k?koḷ|viṭṭ|viṭu|iru|irukk|irunt|uḷḷ|vaitt|vaikk|pōṉ|pōk|vant|varu|tarukiṟ|koṭu|pārt|tīrt|aruḷ)\S*$|"
+    r"(?<=a)(?:p?paṭ[ṭu]|vēṇṭ|k?kūṭ|muṭi|mudi|vai|vait|c?cey|t?toṭaṅk|iyal|vill)\S*$")
+
+
+def _nominatives(o: str) -> Iterator[str]:
+    """Dictionary forms an oblique stem may come from."""
+    yield o
+    if o[-1] in "yv" and o[-2:-1] and o[-2] in VOWEL:
+        yield o[:-1]
+    if o.endswith("att"):
+        yield o[:-2] + "m"
+    if o.endswith("attu"):
+        yield o[:-3] + "m"
+    if o[-1] not in VOWEL:
+        yield o + "u"
+    if len(o) > 2 and o[-1] == o[-2]:
+        yield o[:-1]
+        if o[-1] in "ṭṟ":
+            yield o[:-1] + "u"
+    if o.endswith("aṉ") and len(o) > 5:
+        yield o[:-1] + "m"
+
+
+def _singulars(n: str) -> Iterator[str]:
+    yield n
+    for plural in ("kaḷ", "kaḷu"):
+        if n.endswith(plural) and len(n) > len(plural) + 1:
+            s = n[: -len(plural)]
+            yield s
+            last = {"ṅ": "m", "ṭ": "ḷ", "ṟ": "l"}.get(s[-1])
+            if last:
+                yield s[:-1] + last
+            if s[-1] == "k":
+                yield s[:-1]
+
+
+def _noun(word: str, listed: Listed) -> Iterator[tuple[int, str]]:
+    obliques = [word] + [word[: -len(c)] for c in _CASES if word.endswith(c)]
+    for o in obliques:
+        if len(o) < 2:
+            continue
+        for n in _nominatives(o):
+            for s in _singulars(n):
+                if len(s) >= MIN_STEM and s != word and listed(s, "noun"):
+                    yield len(o), s
+
+
+def _verb_stems(rest: str) -> Iterator[str]:
+    yield rest
+    if rest and rest[-1] in "yv" and rest[-2:-1] and rest[-2] in VOWEL:
+        yield rest[:-1]
+    if rest and rest[-1] not in VOWEL:
+        yield rest + "u"
+        if len(rest) > 2 and rest[-1] == rest[-2]:
+            yield rest[:-1]
+
+
+# Past stems that change shape: எழுது is regular, but செல் -> சென்ற்-, கொள் -> கொண்ட்-, பெறு -> பெற்ற்-, போடு -> போட்ட்-
+_FUSED = (("ṉṟ", ("l", "ṉ")), ("ṇṭ", ("ḷ", "ṇ")), ("ṟṟ", ("l", "ṟu")), ("ṭṭ", ("ḷ", "ṭu")), ("ṉṉ", ("ṉ",)))
+_AFTER_PAST = re.compile(rf"(?:{_PERSON}|u|um)$")
+
+
+# Forms no rule gives: (start of the word, dictionary form, is it a verb)
+_IRREGULAR = (("vant", "vā", True), ("varukiṟ", "vā", True), ("varukiṉṟ", "vā", True), ("varuv", "vā", True),
+              ("varum", "vā", True), ("tant", "tā", True), ("tarukiṟ", "tā", True), ("tarukiṉṟ", "tā", True),
+              ("taruv", "tā", True), ("tarum", "tā", True),
+              ("eṉakk", "nāṉ", False), ("eṉṉ", "nāṉ", False), ("uṉakk", "nī", False), ("uṉṉ", "nī", False),
+              ("namakk", "nām", False), ("nammai", "nām", False), ("tamakk", "tām", False), ("taṉakk", "tāṉ", False))
+
+
+def _verb(word: str, listed: Listed) -> Iterator[tuple[int, str]]:
+    for pattern, kind in ((_STRONG, "strong"), (_WEAK, "weak")):
+        for at in range(2, len(word)):
+            if pattern.match(word, at):
+                for s in _verb_stems(word[:at]):
+                    if len(s) >= 2 and listed(s, kind):
+                        # கொடுக்கும் is கொடு + க்கும் as well as a possible கொடுக்கு + உம்: keep both
+                        yield at - 2 if kind == "weak" and s.endswith("kku") else at, s
+    for at in range(3, len(word)):
+        if _AFTER_PAST.match(word, at):
+            for fused, finals in _FUSED:
+                if word[:at].endswith(fused):
+                    for final in finals:
+                        s = word[: at - 2] + final
+                        # strong verbs in -l and -ḷ: நில் -> நின்ற்-, கேள் -> கேட்ட்-
+                        for kind in ("weak", "strong") if final in ("l", "ḷ") else ("weak",):
+                            if len(s) >= 3 and listed(s, kind):
+                                yield at, s
+
+
+def _readings(word: str) -> Iterator[str]:
+    """The word, without a joining consonant, clitics and helper verbs, least removed first."""
+    seen = {word: None}
+    if len(word) > 4 and word[-1] in "kctp" and word[-2] in VOWEL:
+        seen[word[:-1]] = None
+    for w in list(seen):
+        for c in _CLITICS:
+            if w.endswith(c) and len(w) > len(c) + 2:
+                rest = w[: -len(c)]
+                seen[rest] = None
+                if rest[-1] in "yv" and rest[-2] in VOWEL:
+                    seen[rest[:-1]] = None
+                elif rest[-1] not in VOWEL:
+                    seen[rest + "u"] = None
+    for w in list(seen):
+        for m in [_HELPERS.search(w)]:
+            if m and m.start() > 3:
+                seen[w[: m.start()]] = None
+    yield from seen
+
+
+def strip(word: str, listed: Listed) -> list[tuple[str, bool]]:
+    """(stem, is it a verb), for the reading that keeps most of the word.
+
+    A bare noun does not hide a verb form spelled alike: வைத்துப் is a noun in the Lexicon and also வை-.
+    """
+    best: dict[tuple[str, bool], None] = {}
+    verbs: dict[tuple[str, bool], None] = {}
+    size = verb_size = 0
+    bare = False
+    for start, stem, verb in _IRREGULAR:
+        if word.startswith(start) and any(listed(stem, k) for k in (("weak", "strong") if verb else ("noun",))):
+            return [(stem, verb)]
+    for w in _readings(word):
+        found = [(n, s, False) for n, s in _noun(w, listed)] + [(n, s, True) for n, s in _verb(w, listed)]
+        if w != word and listed(w, "noun"):
+            found.append((len(w), w, False))
+        for n, s, verb in found:
+            if n > size:
+                best, size, bare = {}, n, False
+            if n == size:
+                best[s, verb] = None
+                bare = bare or s == w
+            if verb and n > verb_size:
+                verbs, verb_size = {}, n
+            if verb and n == verb_size:
+                verbs[s, True] = None
+    return list(best | verbs if bare else best)

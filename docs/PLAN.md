@@ -68,5 +68,5 @@ So the review queue should list **roots, most used first**, not words.
 1. ~~Build steps 1-5 beside the gates, without changing any existing result.~~ Done.
 2. ~~Improve compound splitting and matching by meaning.~~ Done: unclear went from 40% to 21%.
 3. Measure against the owner's test set of 30-50 words. **Until that exists, no accuracy figure can be given.**
-4. ~~Review page (Next.js): roots by number of words, evidence from both dictionaries, one click to decide.~~ Done: `web/`.
+4. ~~Review page: roots by number of words, evidence from both dictionaries, one click to decide.~~ Done: `verchol serve`.
 5. ~~Chrome extension: highlights by label, source shown on hover.~~ First version done: `extension/`.

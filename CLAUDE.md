@@ -12,7 +12,8 @@ The owner, Vithu, is a frontend lead (React/Next.js/TypeScript) and a native Tam
 
 ```bash
 cd engine
-verchol origin எலிப்பாஷாணம்                       # Tamil, foreign or hybrid, and which source says so (needs foma)
+verchol origin எலிப்பாஷாணம்                       # Tamil, foreign or hybrid, and which source says so
+verchol serve                                     # engine and review page on http://127.0.0.1:8000
 verchol queue --top 30                            # roots that settle the most unclear words
 pip install -e ".[dev]"
 pytest                                            # all tests must pass after every change
@@ -30,8 +31,8 @@ VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload
 - `gates.py`: evidence to discrete gate scores. `classify.py`: weighted score, tie-breakers, edge cases, routing.
 - `config.py`: weights and thresholds from the theory brief v1.2. `neutral_mode` flag.
 - `dedr.py`, `translit.py`: Tier A cognate lookup in `data/dedr/` (D-12). `mtl.py`: Lexicon report for Gates 1 and 5 (D-14).
-- `origin.py`: Tamil/foreign/hybrid pipeline, DEDR first, then the Lexicon (D-16, D-17). Separate from the gates. `reviews.py`: the owner's decisions, append-only in `data/reviews/origin.jsonl`. `morph.py`: removes endings with ThamizhiMorph.
-- `web/`: Next.js review page on the `/origin/*` endpoints. Run `npm run typecheck && npm run build` after changes.
+- `origin.py`: Tamil/foreign/hybrid pipeline, DEDR first, then the Lexicon (D-16, D-17). Separate from the gates. `reviews.py`: the owner's decisions, append-only in `data/reviews/origin.jsonl`. `endings.py`: removes endings, accepting only listed stems (D-18). `morph.py`: ThamizhiMorph, used first where foma is installed. `sorkuvai.py`: Tamil Etymological Dictionary, shown to the reviewer only (D-19).
+- `page/`: the review page, plain HTML, CSS and JavaScript without a build step, on the `/origin/*` endpoints.
 - `store.py`: SQLite property graph (`schema.sql`), overrides log, review workflow. `api.py`: FastAPI. `cypher.py`, `cli.py`.
 - `engine/cypher/`: Neo4j schema and queue query templates. Keep them in step with `store.py`.
 - `data/seed/benchmarks.jsonl`: the six benchmark words. `docs/DECISIONS.md`: every rule the brief left open.
@@ -60,12 +61,12 @@ Store each source as JSONL under `data/<source>/`, one record per entry, with th
 
 ## Next tasks, in order
 
-`docs/PLAN.md` is approved and comes first: the word pipeline (`origin.py`, D-17), the review page (`web/`) and a first extension (`extension/`) are built. Next: accuracy on Vithu's test set.
+`docs/PLAN.md` is approved and comes first: the word pipeline (`origin.py`, D-17), the review page (`engine/verchol/page/`) and a first extension (`extension/`) are built. Next: accuracy on Vithu's test set.
 
 1. ~~**DEDR extraction**~~ Done: `data/dedr/dedr.jsonl`, rebuilt with `scripts/fetch_dsal.py dedr` then `scripts/extract_dedr.py`. Tier A looks cognates up by root (D-12, D-13).
 2. ~~**MTL extraction**~~ Done: `data/mtl/mtl.jsonl`, rebuilt with `scripts/fetch_dsal.py mtl` then `scripts/extract_mtl.py`. Reported, not scored (D-14).
 3. **Root/suffix candidate generator**: ThamizhiMorph to strip inflections, then reverse-புணர்ச்சி rules for derivational suffixes (-அணி, -அணை, -அல், -ஐ…), producing ranked hypotheses for review.
-4. ~~**Review UI**~~ Done: `web/`.
+4. ~~**Review UI**~~ Done: `verchol serve`.
 5. ~~**Extension**: Manifest V3, on-demand analysis, CSS Custom Highlight API, reading tags from the engine.~~ First version done.
 
 Vithu is separately checking the benchmarks against DEDR/MTL and labelling a 30–50 word test set of unseen words, including productive Sanskrit loans like காலம் and உலகம். When that set lands, add it as a test and report precision and recall. Do not tune rules to make it pass without his say.
