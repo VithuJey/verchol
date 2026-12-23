@@ -7,11 +7,12 @@ Follows the Lexicon's front matter (pp. lvii-lxiii):
 - An origin in Tamil script is Tamil. In italics it is foreign and follows its
   language label, except Sanskrit, which has none. "< E." is English.
 - "id." repeats the last origin given. Where entries without an origin stand in
-  between, the member is marked ``"id_gap"``. "+" joins compound members;
-  members after the first are often left out.
+  between, the member is marked ``"id_gap"``. Reduplications and "cf." are passed
+  over, as the editors do. ``"id_suspect"``: the first letters do not match.
+- "+" joins compound members; members after the first are often left out.
 - The origin is the immediate source, not the ultimate one.
 - Dravidian cognates stand in square brackets.
-- What follows "1." holds for the first sense only: ``"sense_1_only"``.
+- What follows "1." holds for the first sense only; ``"sense_1_only"`` names it.
 """
 
 from __future__ import annotations
@@ -63,6 +64,12 @@ def clean(text: str) -> str:
 def parse_origin(text: str) -> tuple[dict, str]:
     """Read the etymology that opens ``text``; return it with what follows."""
     out: dict = {}
+    sense_1: list[str] | None = None
+
+    def put(key: str) -> None:
+        if sense_1 is not None and key not in sense_1:
+            sense_1.append(key)
+
     while True:
         if m := BRACKET.match(text):
             found = [{"language": LANGUAGES[label], "form": clean(c["form"])}
@@ -70,12 +77,13 @@ def parse_origin(text: str) -> tuple[dict, str]:
             if not found:
                 return out, text  # a literal meaning in Tamil, not cognates
             out.setdefault("cognates", []).extend(found)
+            put("cognates")
             text = text[m.end() :]
             continue
-        if "origin" not in out and "cognates" not in out and re.match(
+        if sense_1 is None and re.match(
             rf"\s*1\.\s*(?:{TAG_SAFE_LT}|prob\.|perh\.|cf\.|\[(?:{LABEL}))", text
         ):
-            out["sense_1_only"] = True
+            sense_1 = out["sense_1_only"] = []
             text = re.sub(r"^\s*1\.\s*", "", text)
             continue
         m = RELATION.match(text)
@@ -108,11 +116,13 @@ def parse_origin(text: str) -> tuple[dict, str]:
         certainty = MARKS[m[1]] if m and m[1] else "certain"
         if "origin" in out:  # "< X. cf. Y": a second suggestion
             out.setdefault("also", []).append({"certainty": certainty, "origin": members})
+            put("also")
         else:
             out["certainty"] = certainty
             if m and (relation := m[2] or m[3]):
                 out["relation"] = relation.lower()
             out["origin"] = members
+            put("origin")
         text = re.sub(r"^\s*\.\s*", " ", rest)
 
 
@@ -143,6 +153,15 @@ def parse_entry(markup: str) -> dict | None:
     return rec
 
 
+SHORT = str.maketrans("ஆஈஊஏஓ", "அஇஉஎஒ")
+
+
+def initial(word: str) -> str:
+    """First letter, vowel length ignored."""
+    letters = re.sub(r"[^அ-ஹ]", "", word)
+    return letters[:1].translate(SHORT)
+
+
 def resolve_ids(records: list[dict]) -> int:
     """Replace "id." by the last origin given. Returns how many could not be."""
     lost, previous, gap = 0, None, False
@@ -154,9 +173,16 @@ def resolve_ids(records: list[dict]) -> int:
             for i, m in enumerate(members):
                 if m.get("id") and previous:
                     members[i] = {**previous, "via_id": True, **({"id_gap": True} if gap else {})}
+                    if i == 0 and previous["language"] == "Tamil" and "form" in previous and (
+                        initial(previous["form"]) != initial(r["headword"])
+                    ):
+                        members[i]["id_suspect"] = True
                 elif m.get("id"):
                     lost += 1
         head = r["origin"][0]
+        if r["certainty"] == "compare" or "redupl" in r.get("relation", ""):
+            gap = True
+            continue
         if not head.get("id"):
             previous = {k: v for k, v in head.items() if k in ("language", "form")}
             gap = gap and head.get("via_id", False)
@@ -179,6 +205,7 @@ def main() -> None:
     langs = Counter(r["origin"][0].get("language", "unresolved id.") for r in records if "origin" in r)
     print(f"{len(records)} entries -> {OUT.relative_to(ROOT)}; unreadable: {len(bad)}", *bad[:10], sep="\n  ")
     print(f"unresolved id.: {lost}")
+    print("suspect id.:", sum(m.get("id_suspect", False) for r in records for m in r.get("origin", [])))
     print("no origin given:", sum("origin" not in r for r in records))
     print("first origin by language:", dict(langs.most_common()))
 
