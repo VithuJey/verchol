@@ -1,0 +1,73 @@
+# Design decisions
+
+The theory brief (5-Gate Dravidian Root-First Theory, v1.2) leaves several rules open or in conflict. This file records how v0.1 resolves each one, so the choice can be revisited instead of rediscovered.
+
+## D-01 Neutral mode for TB-01 (default on)
+
+**Brief:** TB-01 says a word that passes G1 and G2 must never be classified as an Indo-Aryan loan.
+
+**Problem:** assigning a Dravidian root is itself the etymological claim. Applied literally, TB-01 settles the outcome before Gate 5 is read.
+
+**Decision:** if a word passes G1 and G2 but Gate 5 finds a Tamil form explained by an Indo-Aryan word with a clear PIE root (`IA_LOAN_DEPENDENT`), the word is tagged `CONTESTED_ORIGIN` and sent to Queue A. A reviewer decides. Collisions and reverse borrowing are unaffected and still resolve towards native, as the brief says.
+
+The weak-root check is symmetric to Gate 5. A root attested in only one sister language gives tA = 0.5 and s2 = 0.675, below the G2 pass mark. When such a word also has an Indo-Aryan counterpart, it is tagged `CONTESTED_ORIGIN` (Queue A) instead of native.
+
+`EngineConfig(neutral_mode=False)` (`verchol --literal`) restores the brief's literal TB-01.
+
+## D-02 Gates decide the tag; the score is confidence
+
+**Brief:** score bands (4.50–5.00 pure native, 3.50–4.50 convergent…) and gate preconditions both decide the tag.
+
+**Problem:** they disagree on the brief's own benchmarks. நீர் scores 4.89 and பூசைகள் 4.65, both inside the 4.50–5.00 band that requires `NO_COLLISION`, yet both are `SUBSTRATE_REVERSE_BORROWING` and expected in Queue A. பொக்கணி scores 4.70 and is also expected in Queue A.
+
+**Decision:** gate results decide the tag and queue. The 0–5 score is shown as confidence. Score bands are used only where the gates leave the outcome open, such as the 4.50 threshold for `PURE_NATIVE_DRAVIDIAN` when there is no collision.
+
+## D-03 Gate pass thresholds
+
+The brief uses "G1 PASS" and "G2 PASS" without numbers. v0.1 uses:
+
+- G1 pass: s1 ≥ 0.5 (at least one native derivative)
+- G2 pass: s2 ≥ 0.75, which in practice needs tA = 1 and tB = 1
+
+## D-04 Discrete gate values; reviewer overrides are logged
+
+Rules emit only the brief's discrete steps. A reviewer may override s1, tA, tB, s3, s4 or the G5 class, but only to one of the same discrete values, with a mandatory reason and an optional source. Every override is kept in an append-only table and the word is re-scored immediately, so any score can be reproduced.
+
+## D-05 Tier B for a bare word
+
+A word with no suffix (நீர்) has nothing for Tier B to test. If Tier B always passed, a bare loanword would get a free 0.35 on s2. v0.1 makes Tier B follow Tier A for bare words: it passes only if the root is Dravidian.
+
+## D-06 Gate 1 and Tier A from counts
+
+- s1: 1.0 for ≥ 2 native derivatives, 0.5 for one, 0.0 for none (as the brief).
+- tA: 1.0 for cognates in ≥ 2 sister languages, 0.5 for exactly one, 0.0 for none. Branch spread is recorded but not yet scored. கடல், attested only in South Dravidian, must reach 5.00 in the brief.
+
+## D-07 Gate 5 classification from evidence
+
+The brief defines the G5 classes by outcome, not by input. v0.1 derives the class from two facts about each Indo-Aryan form: its relation to the Tamil word (`overlap` or `source`) and whether it has a clear PIE root (`yes`, `no`, `unknown`).
+
+| Relation | PIE root | Native evidence (s1 or tA > 0) | G5 class |
+| --- | --- | --- | --- |
+| any | no | yes | `SUBSTRATE_REVERSE_BORROWING` |
+| any | no | no | `UNCLASSIFIED_SUBSTRATE_OR_LOAN` |
+| overlap | yes / unknown | any | `COLLISION_DETECTED` |
+| source | yes | any | `IA_LOAN_DEPENDENT` |
+| source | unknown | any | `SUBSTRATE_AMBIGUOUS` |
+
+With several IA forms, the worst class wins. A reviewer can override the class.
+
+## D-08 EC-G5-01/02 gap
+
+The brief covers reverse borrowing with s2 ≥ 0.75 and s2 < 0.40, but not 0.40–0.75. v0.1 tags the whole range below 0.75 `SUBSTRATE_AMBIGUOUS` and sends it to Queue A.
+
+## D-09 Queue B vs Queue C
+
+Both share the 2.50–3.50 band in the brief. v0.1 sends a word to Queue C when the root gates pass but the sense is not concrete, and to Queue B otherwise.
+
+## D-10 Benchmark evidence is the brief's, not verified scholarship
+
+`data/seed/benchmarks.jsonl` encodes the brief's claims (roots, derivatives, cognates, PIE status) so the six benchmarks are reproducible. Every record is cited as `theory-brief-v1.2` and still has to be checked against DEDR and the Madras Tamil Lexicon. Cognate forms are left blank where the brief gives none.
+
+## D-11 Numbering of the substrate edge cases
+
+The brief names EC-G5-01 to EC-G5-05 but lists four bullets. v0.1 numbers them: 01 reverse borrowing with s2 ≥ 0.75, 02 reverse borrowing with low s2, 03 contracted compounds, 04 divergent senses, 05 re-borrowed loops.

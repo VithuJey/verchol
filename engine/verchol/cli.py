@@ -1,0 +1,51 @@
+"""Command line: verchol evaluate | ingest | export-cypher"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from .classify import evaluate
+from .config import BRIEF_LITERAL_CONFIG, DEFAULT_CONFIG
+from .cypher import export_cypher
+from .ingest import load_jsonl
+from .store import GraphStore
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="verchol")
+    p.add_argument("--literal", action="store_true", help="apply TB-01 literally (neutral mode off)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    e = sub.add_parser("evaluate", help="score a JSONL file and print a table")
+    e.add_argument("path")
+    i = sub.add_parser("ingest", help="load a JSONL file into a SQLite graph")
+    i.add_argument("path")
+    i.add_argument("--db", default="verchol.db")
+    x = sub.add_parser("export-cypher", help="print the graph as Cypher MERGE statements")
+    x.add_argument("--db", default="verchol.db")
+    a = p.parse_args(argv)
+    cfg = BRIEF_LITERAL_CONFIG if a.literal else DEFAULT_CONFIG
+
+    if a.cmd == "evaluate":
+        print(f"{'id':<7}{'form':<14}{'rank':>4}{'score':>7}  {'g5':<30}{'tag':<38}queue")
+        for ev in load_jsonl(a.path):
+            for r in evaluate(ev, cfg):
+                print(f"{ev.id:<7}{ev.form:<14}{r.hypothesis_rank:>4}{r.score!s:>7}  "
+                      f"{r.gates.g5.value:<30}{r.tag.value:<38}{r.queue.value if r.queue else '-'}")
+    elif a.cmd == "ingest":
+        import json
+        store = GraphStore(a.db, cfg)
+        with open(a.path, encoding="utf-8") as f:
+            n = 0
+            for line in f:
+                if line.strip():
+                    store.ingest(json.loads(line))
+                    n += 1
+        print(f"Ingested {n} lexemes into {a.db}")
+    elif a.cmd == "export-cypher":
+        sys.stdout.write(export_cypher(GraphStore(a.db, cfg)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,147 @@
+"""Lexicographer review API (FastAPI). Run: uvicorn verchol.api:app --reload"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from fastapi import Depends, FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from .models import Queue
+from .store import QUEUE_A_STEPS, ReviewError, GraphStore
+
+app = FastAPI(title="Verchol review API", version="0.1.0")
+_store: GraphStore | None = None
+
+
+def get_store() -> GraphStore:
+    global _store
+    if _store is None:
+        _store = GraphStore(os.environ.get("VERCHOL_DB", "verchol.db"))
+    return _store
+
+
+def set_store(store: GraphStore) -> None:
+    """Swap the store (tests, notebooks)."""
+    global _store
+    _store = store
+
+
+class StepIn(BaseModel):
+    reviewer: str
+    note: str = ""
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class ResolveIn(BaseModel):
+    reviewer: str
+    tag: str
+    lock_contested: bool = False
+    note: str = ""
+
+
+class OverrideIn(BaseModel):
+    gate: str
+    value: str
+    reason: str
+    reviewer: str
+    source: str = ""
+
+
+class ReopenIn(BaseModel):
+    reason: str
+    queue: Queue | None = None
+
+
+def _err(e: Exception) -> HTTPException:
+    if isinstance(e, KeyError):
+        return HTTPException(404, f"Not found: {e}")
+    return HTTPException(422, str(e))
+
+
+def _eval_out(evals) -> list[dict[str, Any]]:
+    return [
+        {"hypothesis_rank": e.hypothesis_rank, "score": str(e.score), "tag": e.tag.value,
+         "queue": e.queue.value if e.queue else None, "g5": e.gates.g5.value,
+         "reasons": list(e.reasons)}
+        for e in evals
+    ]
+
+
+@app.get("/checklist")
+def checklist() -> list[str]:
+    return list(QUEUE_A_STEPS)
+
+
+@app.post("/lexemes")
+def ingest(raw: dict[str, Any], store: GraphStore = Depends(get_store)):
+    try:
+        return _eval_out(store.ingest(raw))
+    except (KeyError, ValueError) as e:
+        raise _err(e)
+
+
+@app.get("/lexemes/{lexeme_id}")
+def lexeme(lexeme_id: str, store: GraphStore = Depends(get_store)):
+    n = store.node(f"Lexeme:{lexeme_id}")
+    if not n:
+        raise HTTPException(404, "Not found")
+    lid = n["id"]
+    return {
+        **{k: v for k, v in n.items() if k != "evidence"},
+        "hypotheses": [
+            {"rank": e["hypothesis_rank"], "root": (store.node(e["dst"]) or {}).get("form"),
+             "derivation_path": e["derivation_path"]}
+            for e in store.edges("DERIVED_FROM", src=lid)
+        ],
+        "evaluations": [store.node(e["dst"]) for e in store.edges("EVALUATED_BY", src=lid)
+                        if (store.node(e["dst"]) or {}).get("current")],
+        "overrides": store.overrides(lexeme_id),
+    }
+
+
+@app.post("/lexemes/{lexeme_id}/overrides")
+def override(lexeme_id: str, body: OverrideIn, store: GraphStore = Depends(get_store)):
+    try:
+        return _eval_out(store.add_override(lexeme_id, body.gate, body.value, body.reason,
+                                            body.reviewer, body.source))
+    except (KeyError, ValueError) as e:
+        raise _err(e)
+
+
+@app.post("/lexemes/{lexeme_id}/reopen")
+def reopen(lexeme_id: str, body: ReopenIn, store: GraphStore = Depends(get_store)):
+    try:
+        return store.reopen(lexeme_id, body.reason, body.queue.value if body.queue else None)
+    except (KeyError, ReviewError) as e:
+        raise _err(e)
+
+
+@app.get("/queues/{queue}")
+def queue(queue: Queue, store: GraphStore = Depends(get_store)):
+    return store.queue(queue.value)
+
+
+@app.get("/tasks/{task_id}")
+def task(task_id: str, store: GraphStore = Depends(get_store)):
+    try:
+        return store.task(task_id)
+    except KeyError as e:
+        raise _err(e)
+
+
+@app.post("/tasks/{task_id}/steps/{step}")
+def step(task_id: str, step: str, body: StepIn, store: GraphStore = Depends(get_store)):
+    try:
+        return store.complete_step(task_id, step, body.reviewer, body.note, body.data)
+    except (KeyError, ReviewError) as e:
+        raise _err(e)
+
+
+@app.post("/tasks/{task_id}/resolve")
+def resolve(task_id: str, body: ResolveIn, store: GraphStore = Depends(get_store)):
+    try:
+        return store.resolve(task_id, body.reviewer, body.tag, body.lock_contested, body.note)
+    except (KeyError, ValueError) as e:
+        raise _err(e)

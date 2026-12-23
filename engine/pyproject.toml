@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "verchol"
+version = "0.1.0"
+description = "Root-first etymological engine for Tamil: 5-gate scoring, review queues, property graph"
+readme = "../README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = ["fastapi>=0.110", "pydantic>=2"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "uvicorn>=0.29"]
+
+[project.scripts]
+verchol = "verchol.cli:main"
+
+[tool.setuptools]
+packages = ["verchol"]
+
+[tool.setuptools.package-data]
+verchol = ["schema.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
