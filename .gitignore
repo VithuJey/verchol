@@ -8,4 +8,3 @@ graph.cypher
 
 # Raw dictionary downloads (rebuild with scripts/)
 data/raw/
-data/mtl/mtl.jsonl
