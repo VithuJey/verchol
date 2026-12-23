@@ -47,6 +47,7 @@ def lexeme_from_dict(d: dict[str, Any]) -> LexemeEvidence:
             suffix_native=h.get("suffix_native"),
             contracted=h.get("contracted", False),
             citation=_cite(h.get("citation")),
+            dedr_entry=str(h.get("dedr_entry", "")),
         )
         for h in d.get("hypotheses", [])
     ]

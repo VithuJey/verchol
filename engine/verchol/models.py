@@ -122,6 +122,7 @@ class Hypothesis:
     suffix_native: bool | None = None  # Gate 2 Tier B; None = no suffix
     contracted: bool = False  # fused/contracted compound (EC-G5-03)
     citation: Citation | None = None
+    dedr_entry: str = ""  # pins one of several homonymous DEDR entries
 
 
 @dataclass

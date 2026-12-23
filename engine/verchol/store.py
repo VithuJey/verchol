@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -18,6 +18,7 @@ from typing import Any
 
 from .classify import evaluate_hypothesis
 from .config import DEFAULT_CONFIG, EngineConfig
+from .dedr import DedrLexicon
 from .ingest import lexeme_from_dict
 from .models import Evaluation, G5Class, IARelation, LexemeEvidence, Tag
 
@@ -55,7 +56,9 @@ def _json(v: Any) -> str:
 
 
 class GraphStore:
-    def __init__(self, path: str | Path = ":memory:", cfg: EngineConfig = DEFAULT_CONFIG):
+    def __init__(self, path: str | Path = ":memory:", cfg: EngineConfig = DEFAULT_CONFIG,
+                 dedr: DedrLexicon | None = None):
+        self.dedr = dedr
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
@@ -118,7 +121,7 @@ class GraphStore:
 
     def ingest(self, raw: dict[str, Any]) -> list[Evaluation]:
         """Write a lexeme, its hypotheses and senses, evaluate it and queue it if needed."""
-        ev = lexeme_from_dict(raw)
+        ev, _ = self._evidence(raw)
         with self.db:
             lex = self.upsert_node(
                 "Lexeme",
@@ -173,6 +176,11 @@ class GraphStore:
             self._link_external(ev, lex, evals[0])
         return evals
 
+    def _evidence(self, raw: dict[str, Any]) -> tuple[LexemeEvidence, dict[int, str]]:
+        """Stored evidence stays as supplied; DEDR cognates are looked up on each read."""
+        ev = lexeme_from_dict(raw)
+        return self.dedr.apply(ev) if self.dedr else (ev, {})
+
     def _link_external(self, ev: LexemeEvidence, lex: str, top: Evaluation) -> None:
         for ia in ev.ia_forms:
             xf = f"ExternalForm:{ia.language}:{ia.form}"
@@ -213,6 +221,11 @@ class GraphStore:
                                 vals if h.rank == min(x.rank for x in ev.hypotheses) else None,
                                 g5 if h.rank == min(x.rank for x in ev.hypotheses) else None)
             for h in sorted(ev.hypotheses, key=lambda h: h.rank)
+        ]
+        flags = self._evidence(self.node(lex)["evidence"])[1]
+        evals = [
+            replace(e, reasons=e.reasons + (flags[e.hypothesis_rank],)) if e.hypothesis_rank in flags else e
+            for e in evals
         ]
         # Retire previous evaluations.
         for e in self.edges("EVALUATED_BY", src=lex):
@@ -256,7 +269,7 @@ class GraphStore:
         if not n:
             raise KeyError(lexeme_id)
         with self.db:
-            return self._evaluate_and_route(lexeme_from_dict(n["evidence"]), lex)
+            return self._evaluate_and_route(self._evidence(n["evidence"])[0], lex)
 
     def add_override(self, lexeme_id: str, gate: str, value: str, reason: str,
                      reviewer: str, source: str = "") -> list[Evaluation]:

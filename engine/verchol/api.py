@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from .dedr import DedrLexicon
 from .models import Queue
 from .store import QUEUE_A_STEPS, ReviewError, GraphStore
 
@@ -18,7 +19,9 @@ _store: GraphStore | None = None
 def get_store() -> GraphStore:
     global _store
     if _store is None:
-        _store = GraphStore(os.environ.get("VERCHOL_DB", "verchol.db"))
+        dedr = os.environ.get("VERCHOL_DEDR")
+        _store = GraphStore(os.environ.get("VERCHOL_DB", "verchol.db"),
+                            dedr=DedrLexicon.load(dedr) if dedr else None)
     return _store
 
 

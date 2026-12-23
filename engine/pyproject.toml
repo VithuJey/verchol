@@ -6,7 +6,6 @@ build-backend = "setuptools.build_meta"
 name = "verchol"
 version = "0.1.0"
 description = "Root-first etymological engine for Tamil: 5-gate scoring, review queues, property graph"
-readme = "../README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = ["fastapi>=0.110", "pydantic>=2"]
