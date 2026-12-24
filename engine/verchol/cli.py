@@ -91,7 +91,7 @@ def _origin(a: argparse.Namespace) -> int:
     log = ReviewLog(a.reviews or a.data / "reviews" / "origin.jsonl")
     morph = a.data / "thamizhi-morph" if a.cmd == "origin" and not a.no_morph else None
     engine = OriginEngine.load(a.dedr or a.data / "dedr", a.mtl or a.data / "mtl", morph, log.read(), a.data / "wiktionary",
-                               a.data / "sorkuvai" / "sorkuvai.jsonl")
+                               a.data / "sorkuvai" / "sorkuvai.jsonl", a.data / "usual" / "usual.jsonl")
     if a.cmd == "review":
         if not engine.known(a.id):
             print(f"no such item: {a.id}", file=sys.stderr)

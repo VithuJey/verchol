@@ -346,3 +346,30 @@ The owner asked for a label "Contested" for words such as படம், with all
 DEDR prints "id." where a form means the same as the one before. In some entries no Tamil form then has a meaning of its own: வெந்தயம் in 5072, whose "fenugreek" stands with the Telugu forms. The engine found no meaning and passed over DEDR. It now takes the meaning of the whole entry in that case, and the evidence says "id. (as Telugu menti: ...)".
 
 Matched by spelling and meaning as before (D-17), 96 entries changed: 59 were unclear and are Tamil now, with their compounds (நெருநல் "yesterday", மருது, கழங்கு), and about 30 were foreign or hybrid and are Tamil (வெந்தயம், ஆமணக்கு, எருக்கு).
+
+## D-31 Everyday words, and the usual meaning (2026-12-24)
+
+Tested on 2,036 long articles and chapters of Tamil Wikipedia and Wikisource (2.7 million words; kept out of the repository), a quarter of the words were unclear, among them ஒரு, அவன், என்றார் and எப்படி. The owner asked to start with these and with wrong picks such as தமிழர் "tumbler". No label rule changed.
+
+**Extraction.** `extract_mtl.py` did not know the parts of speech "interrog. pron.", "pple.", "fin. v." and others, and lost the origin printed after them (யார், எது, எந்த, எப்படி, ஆகிய, கொண்ட, இல்லை). An "id." after such an entry then pointed to the wrong word. The affected pages were read again: 101 entries corrected, all others are as before.
+
+**Forms** (`endings.py`, `netlify/words.js`). As in D-18, a result counts only if a dictionary lists it.
+
+- Short verbs, as whole words: என்றார், போய்விட்டது, ஆயிற்று, உள்ளனர், சொன்னார், கண்டார்; ஏதோ, அதே.
+- கேட்க and நிற்கும் are கேள் and நில்; -ங்கள் of requests comes off (சொல்லுங்கள்); உங்களுக்கு is நீங்கள்.
+- -ஆகும் and -ஆயிற்று after a noun: ஒன்றாகும், அதிகமாயிற்று.
+- -அர், -அர்கள் is -அன், if the -அர் form is not listed itself: வீரர்கள் is வீரன், மலர்கள் stays மலர்.
+- Only if nothing else fits, a noun that lost its last letter before another: உலக is உலகம், சோழ is சோழன், நாட்டு is நாடு, இந்திய is இந்தியா.
+
+| Words of these texts | before | forms and extraction | with the list below |
+| --- | --- | --- | --- |
+| Tamil | 55.0% | 58.4% | 63.9% |
+| unclear | 25.1% | 19.3% | 16.9% |
+| depends on the meaning | 6.0% | 6.5% | 3.4% |
+| foreign | 10.6% | 12.0% | 12.1% |
+
+These are shares of words with a label, not of correct labels.
+
+**The usual meaning.** `data/usual/usual.jsonl` names, for 50 spellings, the Lexicon entry that people usually mean: ஒரு "one", not "sheep"; கூறி from கூறு "say", not a fish. Its label then decides alone, also for inflected forms. The other meanings stay in the word's box. The list says which meaning is usual, never where a word is from.
+
+**A line counts only when `confirmed` has a date. All 50 are proposals and wait for the owner.** So do six roots, all proposed as Tamil in the review queue: `which:அ` ("that", in அவன், அவள்), `which:நாம்`, `which:தாம்`, `which:பத்து` ("ten"), `which:உள்` ("inside") and `part:pōtu` ("time", in இப்போது). The last column of the table counts both.

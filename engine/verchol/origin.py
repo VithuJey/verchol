@@ -16,6 +16,7 @@ review of a root settles every word built on it.
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import unicodedata
@@ -210,7 +211,7 @@ def _meaning(*texts: str) -> frozenset[str]:
 class OriginEngine:
     def __init__(self, mtl: MtlLexicon, dedr: DedrLexicon, morph: ThamizhiMorph | None = None,
                  reviews: Iterable[dict[str, Any]] = (), wiktionary: Wiktionary | None = None,
-                 school: EtymologicalDictionary | None = None):
+                 school: EtymologicalDictionary | None = None, usual: Iterable[dict[str, Any]] = ()):
         self.school = dict(school.all()) if school else {}
         self.dedr, self.morph, self.wiktionary = dedr, morph, wiktionary or Wiktionary([])
         self.entries: list[_Entry] = []
@@ -236,6 +237,8 @@ class OriginEngine:
             for roman in {_roman(r.get("translit", "")), translit(stem)}:
                 if roman:
                     self.by_roman[roman].append(i)
+        # spelling -> the entry people usually mean by it, once the owner has confirmed it (D-31)
+        self.usual = {u["word"]: self.by_id[u["is"]] for u in usual if u.get("confirmed") and u["is"] in self.by_id}
         self.kinds = {(translit(e.stem), self._kind(e)) for e in self.entries}
         self.dedr_meaning: dict[str, list[tuple[str, dict[str, Any], frozenset[str]]]] = defaultdict(list)
         for n, e in dedr.entries.items():
@@ -257,12 +260,14 @@ class OriginEngine:
     @classmethod
     def load(cls, dedr: str | Path, mtl: str | Path, morph: str | Path | None = None,
              reviews: Iterable[dict[str, Any]] = (), wiktionary: str | Path | None = None,
-             school: str | Path | None = None) -> OriginEngine:
+             school: str | Path | None = None, usual: str | Path | None = None) -> OriginEngine:
         """``morph`` is used only where foma is installed."""
         use_morph = morph and shutil.which("flookup")
         return cls(MtlLexicon.load(mtl), DedrLexicon.load(dedr), ThamizhiMorph(morph) if use_morph else None, reviews,
                    Wiktionary.load(wiktionary) if wiktionary else None,
-                   EtymologicalDictionary(school) if school else None)
+                   EtymologicalDictionary(school) if school else None,
+                   map(json.loads, Path(usual).read_text(encoding="utf-8").splitlines())
+                   if usual and Path(usual).exists() else ())
 
     @staticmethod
     def _kind(e: _Entry) -> str:
@@ -305,22 +310,30 @@ class OriginEngine:
                 hits = [i for i in self.by_stem.get(a.lemma, ()) if self.entries[i].verb == verb]
                 found += [i for i in hits if i not in found]
         note = ""
+        usual = self.usual.get(word)
         if not found:
             for stem, verb in strip(translit(word), lambda s, kind: (s, kind) in self.kinds):
-                found += [i for i in self.by_roman[stem] if self.entries[i].verb == verb and i not in found
-                          and translit(self.entries[i].stem) == stem]
+                new = [i for i in self.by_roman[stem] if self.entries[i].verb == verb and i not in found
+                       and translit(self.entries[i].stem) == stem]
+                found += new
+                if new and not verb and usual is None:
+                    usual = self.usual.get(self.entries[new[0]].stem)
             if found:
                 note = "ending removed"
         if found:
             found = sorted(found)
+            if usual is not None:
+                senses = [s for i in (usual, *(i for i in found if i != usual)) for s in self._meanings(i)]
+                return self._overall(word, senses, note, usual=True)
             main = self._main(found)
             before = [s for i in found[:main] for s in self._meanings(i)]
             return self._overall(word, before + [s for i in found[main:] for s in self._meanings(i)], note, len(before))
         return self._unlisted(word)
 
     @staticmethod
-    def _overall(word: str, senses: list[Sense], note: str = "", main: int = 0) -> WordResult:
-        """One label for a spelling with several meanings (D-21).
+    def _overall(word: str, senses: list[Sense], note: str = "", main: int = 0,
+                 usual: bool = False) -> WordResult:
+        """One label for a spelling with several meanings (D-21). A ``usual`` main meaning decides alone (D-31).
 
         Settled meanings decide, unless the main one is not among them: a rarer meaning
         must not speak for it.
@@ -330,8 +343,8 @@ class OriginEngine:
         if len(labels) > 1 and labels - {Label.FOREIGN_OR_HYBRID} in ({Label.FOREIGN}, {Label.HYBRID}):
             labels = {Label.FOREIGN_OR_HYBRID}
         notes = [note] if note else []
-        if senses[main].decision.label == Label.CONTESTED:
-            label = Label.CONTESTED
+        if senses[main].decision.label == Label.CONTESTED or usual and senses[main] not in unclear:
+            label = senses[main].decision.label
             if len(labels) > 1 or unclear:
                 notes.append("other meanings may have another origin")
         elif len(labels) > 1:

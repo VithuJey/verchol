@@ -71,6 +71,8 @@ POS = re.compile(
     r"<i>(?:<pos>)?((?:\d+ ?)?(?:n|v|adv|adj|int|pron|part|conj)\b[^<]*|(?<=<pos>)[^<]*)(?:</pos>)?</i>\.?\s*"
 )
 
+# "interrog. pron", "pple", "fin. v", "4 <i>v. intr</i>": taken only right before an origin.
+RARE_POS = re.compile(r"((?:\d+ )?)(?:<i>(?:<pos>)?([a-z][a-z. ]*)(?:</?pos>)?</i>|(n)\.)[\s.,-]*(?=<\s|(?:prob|perh|cf)\.\s)")
 
 # "<i>svayam. n</i>.": the part of speech shares the source form's italics.
 SHARED = re.compile(r"<i>([^<]*?)\.\s+((?:\d+ )?(?:n|v|adv|adj|int|pron|part)(?:\. (?:tr|intr))?)</i>")
@@ -175,7 +177,7 @@ def split_entries(page: str) -> list[str]:
 
 
 def parse_entry(markup: str) -> dict | None:
-    markup = re.sub(r"\s+", " ", re.sub(r"</?span[^>]*>", "", markup)).replace("&lt;", "<")
+    markup = re.sub(r"\s+", " ", re.sub(r"</?span[^>]*>", "", markup)).replace("&lt;", "<").replace("<, <tam>", "< <tam>")
     m = re.match(r"(\*)?\s*<hw>\s*<tam>(.*?)</tam>\s*(?:<\?>|\([^)]*\))?\s*(?:<t>(.*?)</t>)?\s*(?:<\?>)?\s*</hw>(.*)", markup)
     if not m:
         return None
@@ -187,7 +189,10 @@ def parse_entry(markup: str) -> dict | None:
         body = SHARED.sub(r"<i>\1</i>. <i>\2</i>", body, count=1)
     # The etymology comes before the part of speech when it covers several of them.
     before, body = parse_origin(body)
-    if p := POS.match(re.sub(r"^[\s.,]+", "", body)):
+    if p := RARE_POS.match(body.lstrip(" .,")):
+        rec["pos"] = p[1] + clean(p[2] or p[3])
+        body = body.lstrip(" .,")[p.end() :]
+    elif p := POS.match(re.sub(r"^[\s.,]+", "", body)):
         rec["pos"] = clean(p[1])
         body = re.sub(r"^[\s.,]+", "", body)[p.end() :]
         # "v. intr. & tr.", and a source such as "(W.)", may stand before the origin.

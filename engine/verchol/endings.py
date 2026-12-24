@@ -19,7 +19,7 @@ MIN_STEM = 3
 _CASES = sorted(
     "ai āl ōṭu oṭu uṭaṉ uṭaiya il ilē iliruntu iliruntē iṉ iṉatu iṉuṭaiya atu iṭam iṭamiruntu ukku ukkāka ukkāṉa "
     "ukkuḷ ukkuḷḷē ukkiṭaiyē kku kkāka kkāṉa kkuḷ āka āṉa āy ākavē iṉāl iṉai iṉpaṭi iṟku iṟkāka iṟkāṉa iṟkuḷ "
-    "āṉatu āṉavai āṉavar āṉavarkaḷ illāta illāmal uḷḷa uṭaiyavar uṭaiyavarkaḷ um".split(), key=len, reverse=True)
+    "āṉatu āṉavai āṉavar āṉavarkaḷ illāta illāmal uḷḷa uṭaiyavar uṭaiyavarkaḷ um ākum āyiṟṟu".split(), key=len, reverse=True)
 _CLITICS = ("um", "ē", "ō", "tāṉ", "āvatu", "ām", "ā")
 # Words of grammar that Tamil writes together with the word before: செல்லும்போது, வழக்கம்போல, இதுவென்று, பிறிதொரு (D-26).
 _JOINED = tuple(
@@ -33,9 +33,9 @@ _NEGATIVE = r"(?:āta|ātu|āmal|ātē|ātīrkaḷ|ātavar|ātavarkaḷ|āviṭ�
 _INFINITIVE = r"(?:a|avē|alām|avum|avillai|aliṉ|āṉ)?"
 _WEAK = re.compile(rf"(?:(?:kiṟ|kiṉṟ|nt|t|iṉ|v){_PERSON}|iya(?:tu|vaṉ|vaḷ|var|varkaḷ|vai|taṉ|tāl|tai|taṟku|til|poḻutu)?|"
                    rf"i|ntu|tu|um|{_NEGATIVE}|a(?:vē|vum|villai|lām)?|al|tal|utal|ātal|vatu|attakka|"
-                   r"pavar|pavarkaḷ|pavai|pavaṟṟ(?:ai|āl|il|iṉ|iṟku|ukku|ukkāka|ōṭu|uṭaṉ)|vōr|ñar)$")
+                   r"(?:u?ṅ)kaḷ|pavar|pavarkaḷ|pavai|pavaṟṟ(?:ai|āl|il|iṉ|iṟku|ukku|ukkāka|ōṭu|uṭaṉ)|vōr|ñar)$")
 _STRONG = re.compile(rf"(?:(?:kkiṟ|kkiṉṟ|tt|nt|pp){_PERSON}|ttu|ntu|kkum|kk{_NEGATIVE}|kka(?:vē|vum|villai|lām|ttakka)?|"
-                     r"ttal|kkai|ppu|ppavar|ppavarkaḷ|ppōr)$")
+                     r"ttal|kkai|ppu|ppavar|ppavarkaḷ|ppōr|u?ṅkaḷ)$")
 # Verbs added after a participle or an infinitive carry no meaning of their own here.
 _HELPERS = re.compile(
     r"(?<=[iu])[ky]?(?:k?koṇṭ|k?koḷ|viṭṭ|viṭu|iru(?=kk|nt|pp|$)|uḷḷ|vaitt|vaikk|pōṉ|pōk|vant|varu|tarukiṟ|koṭu|pārt|tīrt|aruḷ)\S*$|"
@@ -75,6 +75,22 @@ def _singulars(n: str) -> Iterator[str]:
                 yield s[:-1]
 
 
+def _short(word: str, listed: Listed) -> list[str]:
+    """Nouns that lose their last letter before another noun: உலக வரலாறு, சோழ நாடு, நாட்டு மக்கள், இந்திய அரசு."""
+    if len(word) > 5 and word[-1] in "kctp" and word[-2] in VOWEL:
+        word = word[:-1]
+    if len(word) < 4:
+        return []
+    if word.endswith("iya") or len(word) > 6 and word[-1] == "a":
+        if listed(word[:-1] + "ā", "noun"):
+            return [word[:-1] + "ā"]  # இந்திய, அமெரிக்க
+    if word[-1] == "a":
+        return [s for s in (word + "m", word + "ṉ") if listed(s, "noun")]
+    if word.endswith(("ṭṭu", "ṟṟu")):
+        return [s for s in (word[:-2] + "u",) if listed(s, "noun")]
+    return []
+
+
 def _noun(word: str, listed: Listed) -> Iterator[tuple[int, str]]:
     obliques = [word] + [word[: -len(c)] for c in _CASES if word.endswith(c)]
     for o in obliques:
@@ -84,6 +100,8 @@ def _noun(word: str, listed: Listed) -> Iterator[tuple[int, str]]:
             for s in _singulars(n):
                 if len(s) >= MIN_STEM and s != word and listed(s, "noun"):
                     yield len(o), s
+                elif len(s) > 4 and s.endswith("ar") and not listed(s, "noun") and listed(s[:-1] + "ṉ", "noun"):
+                    yield len(o), s[:-1] + "ṉ"  # வீரர், வீரர்கள் -> வீரன்
 
 
 def _verb_stems(rest: str) -> Iterator[str]:
@@ -98,6 +116,10 @@ def _verb_stems(rest: str) -> Iterator[str]:
 
 # Past stems that change shape: எழுது is regular, but செல் -> சென்ற்-, கொள் -> கொண்ட்-, பெறு -> பெற்ற்-, போடு -> போட்ட்-
 _FUSED = (("ṉṟ", ("l", "ṉ")), ("ṇṭ", ("ḷ", "ṇ")), ("ṟṟ", ("l", "ṟu")), ("ṭṭ", ("ḷ", "ṭu")), ("ṉṉ", ("ṉ",)))
+# கேள் + க்க -> கேட்க, நில் + க்கிறான் -> நிற்கிறான்
+_HARD = (("ṭk", "ḷ"), ("ṟk", "l"), ("ṭp", "ḷ"), ("ṟp", "l"))
+_AFTER_HARD = re.compile(
+    rf"(?:(?:iṟ|iṉṟ){_PERSON}|um|{_NEGATIVE}|a(?:vē|vum|villai|lām)?|avar|avarkaḷ|{_PERSON})$")
 _AFTER_PAST = re.compile(rf"(?:{_PERSON}|u|um)$")
 
 
@@ -105,14 +127,30 @@ _AFTER_PAST = re.compile(rf"(?:{_PERSON}|u|um)$")
 _IRREGULAR = (("vant", "vā", True), ("varukiṟ", "vā", True), ("varukiṉṟ", "vā", True), ("varuv", "vā", True),
               ("varum", "vā", True), ("tant", "tā", True), ("tarukiṟ", "tā", True), ("tarukiṉṟ", "tā", True),
               ("taruv", "tā", True), ("tarum", "tā", True),
+              ("vāruṅk", "vā", True), ("tāruṅk", "tā", True),
               ("iṉṉor", "iṉṉum", False), ("iṉṉoṉṟ", "iṉṉum", False), ("illāmal", "illai", False), ("illāta", "illai", False),
               # the forms before an ending of அது and its plural அவை
               ("ataṉ", "atu", False), ("itaṉ", "itu", False), ("etaṉ", "etu", False),
               ("avaṟṟ", "atu", False), ("ivaṟṟ", "itu", False), ("evaṟṟ", "etu", False),
               ("avvaḷav", "aḷavu", False), ("ivvaḷav", "aḷavu", False), ("evvaḷav", "aḷavu", False),
               ("avvappōtu", "appōtu", False),
+              ("ataṟk", "atu", False), ("itaṟk", "itu", False), ("etaṟk", "etu", False),
+              ("atellām", "atu", False), ("itellām", "itu", False),
+              ("uṅkaḷ", "nīṅkaḷ", False), ("umakk", "nīr", False), ("ummuṭ", "nīr", False), ("ummai", "nīr", False),
+              ("umatu", "nīr", False), ("eṉatu", "nāṉ", False), ("uṉatu", "nī", False),
               ("eṉakk", "nāṉ", False), ("eṉṉ", "nāṉ", False), ("uṉakk", "nī", False), ("uṉṉ", "nī", False),
               ("namakk", "nām", False), ("nammai", "nām", False), ("tamakk", "tām", False), ("taṉakk", "tāṉ", False))
+
+# Verbs too short for the rules, whole words only: என்றார், போய்விட்டது, ஆயிற்று, உள்ளனர், எதுவும்
+_WHOLE = tuple((re.compile(rf"(?:{pattern})$"), stem, verb) for pattern, stem, verb in (
+    (rf"eṉ(?:(?:ṟ|kiṟ|kiṉṟ|p|v){_PERSON}|ṟum|pavar|pavarkaḷ|kiṟavarkaḷ|um|āmal|a[kctp]?|avē|avum|appaṭ\S+)", "eṉ", True),
+    (rf"pō(?:(?:kiṟ|kiṉṟ|ṉ|v){_PERSON}|ka|kavē|kum|kalām|kavillai|kāt\S+|kāmal|yiṟṟu|yiṉa|"
+     r"y(?:[kctp]|viṭ\S+|k?ko(?:ṇṭ|ḷ)\S+)?)", "pō", True),
+    (rf"ā(?:(?:kiṟ|kiṉṟ|ṉ|v){_PERSON}|ka|kum|kalām|kāt\S+|kāmal|yiṟṟu|yiṉa|kiya(?!m)\S*)", "ā", True),
+    (rf"kaṇṭ{_PERSON}", "kāṇ", True), (rf"coṉṉ{_PERSON}", "col", True), (r"vara(?:vē|vum|lām|villai)?", "vā", True),
+    (r"tara(?:vē|vum|lām|villai)?", "tā", True),
+    (rf"uḷḷ(?:{_PERSON}|aṉa|avarkaḷ)", "uḷ", False),
+    (r"ēt(?:ō|āvatu|ēṉum|um)", "ētu", False), ("atē", "atu", False), ("itē", "itu", False), ("ippa", "ippōtu", False)))
 
 
 def _verb(word: str, listed: Listed) -> Iterator[tuple[int, str]]:
@@ -135,6 +173,11 @@ def _verb(word: str, listed: Listed) -> Iterator[tuple[int, str]]:
                         for kind in ("weak", "strong") if final in ("l", "ḷ") else ("weak",):
                             if len(s) >= 3 and listed(s, kind):
                                 yield at, s
+        if _AFTER_HARD.match(word, at):
+            for hard, final in _HARD:
+                if word[:at].endswith(hard):
+                    s = word[: at - 2] + final
+                    yield from ((at, s) for kind in ("weak", "strong") if len(s) >= 3 and listed(s, kind))
 
 
 def _readings(word: str, listed: Listed) -> Iterator[tuple[str, bool]]:
@@ -164,7 +207,12 @@ def _readings(word: str, listed: Listed) -> Iterator[tuple[str, bool]]:
 
 
 def strip(word: str, listed: Listed) -> list[tuple[str, bool]]:
-    """(stem, is it a verb), for the reading that keeps most of the word.
+    """(stem, is it a verb), for each dictionary word that ``word`` may be a form of."""
+    return _strip(word, listed) or _pointed(word, listed) or [(s, False) for s in _short(word, listed)]
+
+
+def _strip(word: str, listed: Listed) -> list[tuple[str, bool]]:
+    """The reading that keeps most of the word.
 
     A bare noun does not hide a verb form spelled alike: வைத்துப் is a noun in the Lexicon and also வை-.
     """
@@ -175,7 +223,13 @@ def strip(word: str, listed: Listed) -> list[tuple[str, bool]]:
     for start, stem, verb in _IRREGULAR:
         if word.startswith(start) and any(listed(stem, k) for k in (("weak", "strong") if verb else ("noun",))):
             return [(stem, verb)]
-    for w, helped in _readings(word, listed):
+    readings = list(_readings(word, listed))
+    for w, helped in readings:
+        for pattern, stem, verb in _WHOLE:
+            if not helped and pattern.match(w) and any(
+                    listed(stem, k) for k in (("weak", "strong") if verb else ("noun",))):
+                return [(stem, verb)]
+    for w, helped in readings:
         found = [(n, s, True) for n, s in _verb(w, listed)]
         if not (helped and found):  # கோத்துக்கொண்டு is from கோ-, not from a noun கோத்து
             whole = w != word and listed(w, "noun")
@@ -192,7 +246,7 @@ def strip(word: str, listed: Listed) -> list[tuple[str, bool]]:
                 verbs, verb_size = {}, n
             if verb and n == verb_size:
                 verbs[s, True] = None
-    return list(best | verbs if bare else best) or _pointed(word, listed)
+    return list(best | verbs if bare else best)
 
 
 def _pointed(word: str, listed: Listed) -> list[tuple[str, bool]]:
@@ -200,4 +254,4 @@ def _pointed(word: str, listed: Listed) -> list[tuple[str, bool]]:
     if len(word) < 6 or word[0] not in "aie" or word[1] != word[2] or word[1] in VOWEL:
         return []
     rest = word[2:]
-    return [(rest, False)] if listed(rest, "noun") else [x for x in strip(rest, listed) if not x[1]]
+    return [(rest, False)] if listed(rest, "noun") else [x for x in _strip(rest, listed) if not x[1]]

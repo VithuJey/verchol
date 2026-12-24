@@ -77,11 +77,12 @@ def test_the_browser_removes_the_same_endings():
     assert [set(map(tuple, x)) for x in there] == [set(x) for x in here]
 
 
-def test_the_browser_gives_the_same_labels(tmp_path):
-    def rec(page, head, gloss, language=None):
-        r = {"headword": head, "translit": translit(head.split("-")[0].rstrip("¹²")), "gloss": gloss, "url": f"https://x/?page={page}"}
-        return r | ({"certainty": "certain", "origin": [{"language": language, "form": "x"}]} if language else {})
+def rec(page, head, gloss, language=None):
+    r = {"headword": head, "translit": translit(head.split("-")[0].rstrip("¹²")), "gloss": gloss, "url": f"https://x/?page={page}"}
+    return r | ({"certainty": "certain", "origin": [{"language": language, "form": "x"}]} if language else {})
 
+
+def test_the_browser_gives_the_same_labels(tmp_path):
     dedr = [{"entry": str(n), "url": "u", "forms": [{"language": "Tamil", "form": form, "gloss": gloss}]}
             for n, form, gloss in ((1, "pūcai", "cat"), (2, "vāṅku", "to buy"), (3, "maram", "tree"), (4, "iṟakkai", "wing"), (5, "ciṟiya", "small"), (6, "maḻai", "rain"), (7, "naṭai", "walk"))]
     wiktionary = [{"word": "பஸ்", "pos": "noun", "gloss": "bus", "etymology": "Borrowed from English bus.", "url": "u"},
@@ -101,6 +102,27 @@ def test_the_browser_gives_the_same_labels(tmp_path):
     assert [x["label"] for x in there] == [r.label.value for r in here]
     assert {r.label.value for r in here} == {"by_meaning", "foreign", "tamil", "unclear", "hybrid", "contested"}
     assert there[2]["language"] == "Sanskrit" and there[2]["source"] == "Madras Tamil Lexicon"
+
+
+def test_only_a_confirmed_usual_meaning_decides():
+    """D-31: ஒரு¹ is "sheep"; தமிழர், a loan for "tumbler", is usually the plural of தமிழன்."""
+    records = [rec(901, "ஒரு¹", "Sheep"), rec(901, "ஒரு²", "Single"), rec(902, "தமிழர்", "Tumbler", "English"), rec(902, "தமிழன்", "A Tamil"),
+               rec(903, "கூறி", "Rock-cod", "Sanskrit"), rec(903, "கூறு-தல்", "To say")]
+    dedr = [{"entry": "1", "url": "u", "forms": [{"language": "Tamil", "form": f, "gloss": g} for f, g in (
+        ("oru", "single"), ("tamiḻaṉ", "a tamil"), ("kūṟu", "to say"))]}]
+    words = "ஒரு தமிழர் தமிழர்கள் கூறி கூறிக் கூறினார்".split()
+
+    def labels(confirmed):
+        usual = [{"word": w, "is": i, "confirmed": confirmed} for w, i in (
+            ("ஒரு", "mtl:901:ஒரு²"), ("தமிழர்", "mtl:902:தமிழன்"), ("கூறி", "mtl:903:கூறு-தல்"))]
+        engine = OriginEngine(MtlLexicon(records), DedrLexicon(dedr), usual=usual)
+        there = in_node("(w, g) => g.words.map(w.reader(g.index)).map((r) => r.label)",
+                        {"index": script("build_site").text_index(engine), "words": words})
+        assert there == [engine.decide(w).label.value for w in words]
+        return there
+
+    assert labels("") == ["unclear", "foreign", "foreign", "foreign", "by_meaning", "tamil"]
+    assert labels("2026-12-24") == ["tamil"] * 6
 
 
 def test_the_browser_reads_the_etymological_dictionary_the_same():

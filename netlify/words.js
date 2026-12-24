@@ -20,6 +20,8 @@ export function stripper(rules) {
   const glide = (s) => (s.at(-1) === "y" || s.at(-1) === "v") && vowel(s.at(-2));
   const patterns = [["strong", rules.strong], ["weak", rules.weak]].map(([kind, p]) => [kind, new RegExp(p, "y")]);
   const afterPast = new RegExp(rules.after_past, "y");
+  const afterHard = new RegExp(rules.after_hard, "y");
+  const wholes = rules.whole.map(([p, stem, verb]) => [new RegExp(`^${p}`), stem, verb]);
   const helpers = new RegExp(rules.helpers);
   const matches = (pattern, word, at) => {
     pattern.lastIndex = at;
@@ -55,7 +57,12 @@ export function stripper(rules) {
     for (const o of [word, ...cases.filter((c) => word.endsWith(c)).map((c) => word.slice(0, -c.length))]) {
       if (o.length < 2) continue;
       for (const n of nominatives(o)) {
-        for (const s of singulars(n)) if (s.length >= minStem && s !== word && listed(s, "noun")) yield [o.length, s, false];
+        for (const s of singulars(n)) {
+          if (s.length >= minStem && s !== word && listed(s, "noun")) yield [o.length, s, false];
+          else if (s.length > 4 && s.endsWith("ar") && !listed(s, "noun") && listed(`${s.slice(0, -1)}ṉ`, "noun")) {
+            yield [o.length, `${s.slice(0, -1)}ṉ`, false];
+          }
+        }
       }
     }
   }
@@ -80,6 +87,13 @@ export function stripper(rules) {
       }
     }
     for (let at = 3; at < word.length; at += 1) {
+      if (matches(afterHard, word, at)) {
+        for (const [hard, final] of rules.hard) {
+          const s = word.slice(0, at - 2) + final;
+          if (!word.slice(0, at).endsWith(hard) || s.length < 3) continue;
+          for (const kind of ["weak", "strong"]) if (listed(s, kind)) yield [at, s, true];
+        }
+      }
       if (!matches(afterPast, word, at)) continue;
       for (const [past, finals] of fused) {
         if (!word.slice(0, at).endsWith(past)) continue;
@@ -120,10 +134,20 @@ export function stripper(rules) {
   function pointed(word, listed) {
     if (word.length < 6 || !"aie".includes(word[0]) || word[1] !== word[2] || vowel(word[1])) return [];
     const rest = word.slice(2);
-    return listed(rest, "noun") ? [[rest, false]] : strip(rest, listed).filter(([, verb]) => !verb);
+    return listed(rest, "noun") ? [[rest, false]] : most(rest, listed).filter(([, verb]) => !verb);
   }
 
-  const strip = (word, listed) => {
+  /** As endings._short: உலக வரலாறு, நாட்டு மக்கள். */
+  function short(word, listed) {
+    const w = word.length > 5 && "kctp".includes(word.at(-1)) && vowel(word.at(-2)) ? word.slice(0, -1) : word;
+    if (w.length < 4) return [];
+    const country = `${w.slice(0, -1)}ā`;
+    if ((w.endsWith("iya") || (w.length > 6 && w.at(-1) === "a")) && listed(country, "noun")) return [country];
+    const full = w.at(-1) === "a" ? [`${w}m`, `${w}ṉ`] : w.endsWith("ṭṭu") || w.endsWith("ṟṟu") ? [`${w.slice(0, -2)}u`] : [];
+    return full.filter((s) => listed(s, "noun"));
+  }
+
+  const most = (word, listed) => {
     for (const [start, stem, verb] of irregular) {
       if (word.startsWith(start) && (verb ? ["weak", "strong"] : ["noun"]).some((k) => listed(stem, k))) return [[stem, verb]];
     }
@@ -132,7 +156,13 @@ export function stripper(rules) {
     let size = 0;
     let verbSize = 0;
     let bare = false;
-    for (const [w, helped] of readings(word, listed)) {
+    const all = readings(word, listed);
+    for (const [w, helped] of all) {
+      for (const [pattern, stem, verb] of wholes) {
+        if (!helped && pattern.test(w) && (verb ? ["weak", "strong"] : ["noun"]).some((k) => listed(stem, k))) return [[stem, verb]];
+      }
+    }
+    for (const [w, helped] of all) {
       const found = [...verbs(w, listed)];
       if (!helped || !found.length) {
         const whole = w !== word && listed(w, "noun");
@@ -151,7 +181,14 @@ export function stripper(rules) {
       }
     }
     const stems = [...(bare ? new Map([...best, ...onlyVerbs]) : best).values()];
-    return stems.length ? stems : pointed(word, listed);
+    return stems;
+  };
+  const strip = (word, listed) => {
+    for (const find of [most, pointed]) {
+      const stems = find(word, listed);
+      if (stems.length) return stems;
+    }
+    return short(word, listed).map((s) => [s, false]);
   };
   return strip;
 }
@@ -188,6 +225,7 @@ export function reader(index) {
 
   /** One label for several meanings, as OriginEngine._overall. */
   const overall = (all, main) => {
+    if (main >= "a") return labels[main.charCodeAt(0) - 97]; // its usual meaning, confirmed by the owner (D-31)
     if (main === "2") return "contested";
     let found = labels.filter((_, i) => all.some((g) => g.mask & (1 << i)));
     const loans = found.filter((l) => l !== "foreign_or_hybrid");
@@ -255,7 +293,8 @@ export function reader(index) {
         .flatMap(([stem, verb]) => (list.get(stem) ?? []).map((w) => [w, verb]))
         .sort((a, b) => words.get(a[0]).order - words.get(b[0]).order);
       const all = stems.flatMap(([w, verb]) => groups(words.get(w)).filter((g) => isVerb(g) === verb));
-      if (all.length) return result(all, all[0].main, stems);
+      const usual = stems.map(([w, verb]) => !verb && words.get(w).rest[0][0]).find((flag) => flag >= "a");
+      if (all.length) return result(all, usual || all[0].main, stems);
       if (list === romans && dedr.has(roman.toLowerCase())) return { label: "tamil", language: "", source: "DEDR", stems: [], dedr: roman.toLowerCase() };
     }
     const compound = split(roman);

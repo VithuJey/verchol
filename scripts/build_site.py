@@ -78,7 +78,9 @@ def rules() -> dict[str, Any]:
         "cases": endings._CASES, "clitics": endings._CLITICS, "joined": endings._JOINED, "fused": endings._FUSED,
         "irregular": endings._IRREGULAR, "min_stem": endings.MIN_STEM, "vowel": endings.VOWEL,
         "strong": endings._STRONG.pattern, "weak": endings._WEAK.pattern,
-        "after_past": endings._AFTER_PAST.pattern, "helpers": endings._HELPERS.pattern, "grantha": GRANTHA.pattern,
+        "after_past": endings._AFTER_PAST.pattern, "hard": endings._HARD, "after_hard": endings._AFTER_HARD.pattern,
+        "whole": [[p.pattern, stem, verb] for p, stem, verb in endings._WHOLE],
+        "helpers": endings._HELPERS.pattern, "grantha": GRANTHA.pattern,
         "first": FIRST.pattern, "sound": SOUND.pattern, "sign": SIGN,
         "finals": _FINALS, "initials": _INITIALS,
     }
@@ -87,10 +89,11 @@ def rules() -> dict[str, Any]:
 def only_dedr(engine: OriginEngine) -> dict[str, list[dict[str, Any]]]:
     """Transliterated words that the Lexicon lacks and DEDR has, with their evidence (OriginEngine._unlisted)."""
     letters = set("".join((*translit.VOWELS.values(), *translit.SIGNS.values(), *translit.CONSONANTS.values())))
+    listed = {translit.translit(w) for w in engine.by_stem}
     out = {}
     for roman, hits in engine.dedr_meaning.items():
         found = {n: f for n, f, _ in hits}
-        if roman not in engine.by_roman and set(roman) <= letters and not any(
+        if roman not in listed and set(roman) <= letters and not any(
                 engine.dedr.entries[n].get("appendix") for n in found):
             out[roman] = [asdict(engine._cite_dedr(n, f)) for n, f in found.items()]
     return out
@@ -108,6 +111,11 @@ def text_index(engine: OriginEngine) -> dict[str, Any]:
 
     def flag(d: Decision) -> str:
         return {Label.UNCLEAR: "1", Label.CONTESTED: "2"}.get(d.label, "0")
+
+    def usual(word: str) -> str:
+        """A letter for the label of the word's usual meaning, which decides alone (D-31)."""
+        label = engine.decide(word).label.value if word in engine.usual else ""
+        return "abcdefgh"[labels.index(label)] if label in labels else ""
 
     def group(kind: str, senses: list[Sense], main: int) -> str:
         label = engine._overall("", senses, "", main).label
@@ -137,7 +145,7 @@ def text_index(engine: OriginEngine) -> dict[str, Any]:
         codes = [group("n" if kinds[g[0]] == "n" else "b" if len({kinds[i] for i in g}) > 1 else kinds[g[0]], *meanings(g))
                  for g in sorted((g for g in groups if g), key=min)]
         roman = translit.translit(word)
-        lines.append(" ".join([word, flag(senses[main].decision) + (
+        lines.append(" ".join([word, (usual(word) or flag(senses[main].decision)) + (
             part(roman) if roman in engine.by_roman else ""), *codes]))
     for (_, verb), word in sorted(engine.wiktionary.settling.items(), key=lambda x: x[1]):
         if word not in engine.by_stem:
@@ -205,7 +213,7 @@ def main() -> None:
     data = ROOT / "data"
     engine = OriginEngine.load(data / "dedr", data / "mtl", None,
                                ReviewLog(data / "reviews" / "origin.jsonl").read(), data / "wiktionary",
-                               data / "sorkuvai" / "sorkuvai.jsonl")
+                               data / "sorkuvai" / "sorkuvai.jsonl", data / "usual" / "usual.jsonl")
     print(build(engine, EtymologicalDictionary(data / "sorkuvai" / "sorkuvai.jsonl"), Path(sys.argv[1])))
 
 

@@ -57,7 +57,7 @@ def get_origin() -> Iterator[tuple[OriginEngine, ReviewLog]]:
                 env.get("VERCHOL_DEDR") or DATA / "dedr", env.get("VERCHOL_MTL") or DATA / "mtl",
                 env.get("VERCHOL_MORPH", DATA / "thamizhi-morph") or None, log.read(),
                 env.get("VERCHOL_WIKTIONARY") or DATA / "wiktionary",
-                env.get("VERCHOL_SORKUVAI") or DATA / "sorkuvai" / "sorkuvai.jsonl"), log)
+                env.get("VERCHOL_SORKUVAI") or DATA / "sorkuvai" / "sorkuvai.jsonl", DATA / "usual" / "usual.jsonl"), log)
         yield _origin
 
 

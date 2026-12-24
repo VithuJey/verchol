@@ -49,3 +49,14 @@ def test_id_without_its_period_and_shared_italics():
     assert entry("அ", "< id +. A.")["origin"] == [{"id": True}]
     r = x.parse_entry("<hw><tam>அ</tam> <t>a</t></hw> , < <i>xa. n</i>. A.")
     assert (r["origin"][0]["form"], r["pos"]) == ("xa", "n")
+
+
+def test_rare_parts_of_speech_do_not_hide_the_origin():
+    def after(rest):
+        return x.parse_entry(f"<hw><tam>அ</tam> <t>t</t></hw> , {rest}")
+
+    r = after("<i>interrog. pron</i>. < <tam>யா²</tam>. [K. <i>aa</i>.] Who; <tam>அ</tam>.")
+    assert (r["pos"], r["origin"], r["gloss"]) == ("interrog. pron", [{"language": "Tamil", "form": "யா²"}], "Who")
+    assert after("4 <i>v. intr</i>. < <tam>அ</tam>. To bud")["pos"] == "4 v. intr"
+    assert after("<i><pos>v. intr</pos></i>. <, <tam>அ¹</tam> + <tam>ஆ</tam>. To be")["compound"]
+    assert "pos" not in after("<i>Colloq</i>. Gloss")
