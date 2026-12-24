@@ -85,10 +85,11 @@ Asked for by the owner on 2026-12-24. **Not started.** A click on a loanword in 
 
 **First count, not checked by hand.** Of the 2,923 words in Wiktionary that the engine calls foreign or hybrid, 1,441 have a synonym, and 978 (33%) have one that the engine calls Tamil. So most loanwords would have no suggestion from this source alone.
 
-**For the owner to decide:**
+**Decided by the owner, 2026-12-24:** only words that the engine calls Tamil are suggested. Unclear words such as பேருந்து and பெருங்கடல் are left out until a review settles them as Tamil.
 
-1. Is a suggestion shown only if the engine calls it Tamil, or also if it is unclear, marked as such? பேருந்து and பெருங்கடல் are unclear today.
-2. Are suggestions shown at once, or only after a review?
-3. Does a click replace the word in the text? Endings would have to be carried over (சமுத்திரத்தில் → கடலில்), which the engine cannot do yet: it only removes them.
+**Still for the owner to decide:**
+
+1. Are suggestions shown at once, or only after a review?
+2. Does a click replace the word in the text? Endings would have to be carried over (சமுத்திரத்தில் → கடலில்), which the engine cannot do yet: it only removes them.
 
 A synonym can fit one meaning and not another, so suggestions belong to a meaning, not to a spelling.
