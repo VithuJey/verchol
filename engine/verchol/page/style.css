@@ -149,6 +149,11 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 .tip:focus { outline: none; }
 .tip-body { max-height: min(22rem, 45vh); padding: 0.8rem 1rem; overflow-y: auto; }
 .tip-verdict { margin-bottom: 0.75rem; }
+.tip-verdict:has(+ .tip-verdict:not([hidden])) { margin-bottom: 0.1rem; }
+.school-link { padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 0.2em; }
+.school { margin-top: 1rem; padding-top: 0.8rem; border-top: 3px double var(--line); }
+.school h2 { font-size: 1.05rem; font-weight: 650; }
+.school .plain { margin-top: 0.8rem; font-size: 0.9rem; }
 .tip .sense + .sense { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 
 @media (max-width: 52rem) {

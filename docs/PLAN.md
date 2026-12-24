@@ -93,3 +93,13 @@ Asked for by the owner on 2026-12-24. **Not started.** A click on a loanword in 
 2. Does a click replace the word in the text? Endings would have to be carried over (சமுத்திரத்தில் → கடலில்), which the engine cannot do yet: it only removes them.
 
 A synonym can fit one meaning and not another, so suggestions belong to a meaning, not to a spelling.
+
+## Later: pick the meaning from the sentence
+
+Asked for by the owner on 2026-12-24. **Not started.** A word that "depends on the meaning" (10% of the owner's essay) gets no single label, because Verchol does not know which meaning a sentence uses (D-21). A person, or a language model, can tell.
+
+**How it would work.** A language model reads the sentence and picks one of the meanings the dictionaries list, or says "not sure". The dictionaries then say whether that meaning is Tamil or a loan. The model never decides an origin, because an origin needs a source that can be cited.
+
+**First:** the owner labels a few paragraphs as a test set. Without it nobody can say whether a model beats the present rules.
+
+**Still for the owner to decide:** which model, who pays for it, and that the text would then leave the browser, which it does not do today.

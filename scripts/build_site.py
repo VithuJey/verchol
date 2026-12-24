@@ -25,7 +25,7 @@ from verchol.origin import (  # noqa: E402
 from verchol.reviews import ReviewLog  # noqa: E402
 from verchol.sorkuvai import EtymologicalDictionary  # noqa: E402
 
-FILES = {"words": 1024, "questions": 512}
+FILES = {"words": 1024, "questions": 512, "etymology": 64}
 
 
 def shard(key: str, count: int) -> int:
@@ -190,6 +190,7 @@ def build(engine: OriginEngine, etymology: EtymologicalDictionary, out: Path) ->
         verb = {s.id: s.id in engine.by_id and engine.entries[engine.by_id[s.id]].verb for s in r.senses}
         return {"word": form, "label": r.label, "senses": [{**sense(s), "verb": verb[s.id]} for s in r.senses], "note": r.note}
 
+    write_shards(data / "etymology", FILES["etymology"], ((w, [asdict(e) for e in x]) for w, x in etymology.all()))
     return {"questions": write_shards(data / "questions", FILES["questions"], ((k, question(k)) for k in sorted(ids))),
             "words": write_shards(data / "words", FILES["words"], (
                 *((w, word(w)) for w in engine.words()), *only_dedr(engine).items()))}

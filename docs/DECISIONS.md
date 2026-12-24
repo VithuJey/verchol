@@ -304,3 +304,21 @@ These rules were written on that essay, so its 7% says little about other texts.
 - "Depends on the meaning" is violet and thin. It was amber, too close to the new yellow, and it falls on very common words such as அவை.
 - The names below the text carry the same marks, so they are the key.
 - `foreign_or_hybrid` counts and looks as foreign in the notepad. Only the Lexicon's asterisk stands behind it, which does not say whether all of the word is foreign. The word's box says "Foreign, fully or partly". The label itself is unchanged.
+
+## D-27 Pavanar's school beside words from Sanskrit (2026-12-24)
+
+The owner asked to show, for each word labelled as Sanskrit, what the school of Devaneya Pavanar thinks of it. Its dictionary is the one of D-19. The box of a word in the notepad now has its answer, in one line at the top and in full below. **It still changes no label.**
+
+The dictionary prints a derivation, not a verdict. `view()` in `page/sorkuvai.js` sorts them by their printed form:
+
+| Printed | Shown as |
+| --- | --- |
+| Skt. stuti → த. துதி | A loan too |
+| த. தளம் → வ. தல | Tamil, and lent to Sanskrit |
+| முகு → முகம் | Tamil |
+| no derivation, or none of these forms | the text alone, or "No origin given" |
+
+- The derivation is always quoted, so a wrong reading can be seen. Entries that share a word with the Lexicon's meaning come first; the others are behind a button.
+- Of a hybrid, only the parts from Sanskrit are looked up.
+- "No entry online" is not agreement. Its site has no etymology for காலம், காலை or சூரியன், for example.
+- 31,911 spellings are labelled foreign from Sanskrit, and the site has a daily limit, so it is not copied as a whole. `data/sorkuvai/sorkuvai.jsonl` keeps common words. For the others the browser asks the site when a word is clicked, which the site allows (`Access-Control-Allow-Origin: *`). Only that word is sent, never the text, and the notepad says so.

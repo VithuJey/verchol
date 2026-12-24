@@ -10,7 +10,7 @@ from verchol.dedr import DedrLexicon
 from verchol.endings import strip
 from verchol.mtl import MtlLexicon
 from verchol.origin import OriginEngine
-from verchol.sorkuvai import EtymologicalDictionary
+from verchol.sorkuvai import EtymologicalDictionary, parse
 from verchol.translit import translit
 from verchol.wiktionary import Wiktionary
 
@@ -52,12 +52,12 @@ def test_every_listed_item_has_a_question(tmp_path):
 ROOT = SCRIPTS.parent
 
 
-def in_node(code, given):
-    """Run JavaScript on netlify/words.js; the result is what it writes."""
+def in_node(code, given, module=ROOT / "netlify" / "words.js"):
+    """Run JavaScript on a module, netlify/words.js by default; the result is what it writes."""
     if not (node := shutil.which("node")):
         pytest.skip("needs Node.js")
     source = f"""import {{ readFileSync }} from "node:fs";
-        import * as words from {json.dumps((ROOT / "netlify" / "words.js").as_uri())};
+        import * as words from {json.dumps(module.as_uri())};
         const given = JSON.parse(readFileSync(0, "utf8"));
         process.stdout.write(JSON.stringify(({code})(words, given)));"""
     done = subprocess.run([node, "--input-type=module", "-e", source], input=json.dumps(given), capture_output=True,
@@ -96,3 +96,19 @@ def test_the_browser_gives_the_same_labels():
     assert [x["label"] for x in there] == [r.label.value for r in here]
     assert {r.label.value for r in here} == {"by_meaning", "foreign", "tamil", "unclear", "hybrid"}
     assert there[2]["language"] == "Sanskrit" and there[2]["source"] == "Madras Tamil Lexicon"
+
+
+def test_the_browser_reads_the_etymological_dictionary_the_same():
+    """D-27. Made up in the site's format, except the derivations."""
+    text = "<b>{}</b><sup>1</sup><BR>x,<BR>பெ.(n.)<BR>cloud, sky. <BR>&nbsp;<q>q</q>(அ);<BR>[{}]<BR>"
+    origins = {"Skt. {} → த. தியானம்.": "loan", "த. தளம் → வ. தல.": "lent", "அதிகாரி → Skt. adhikärin.": "lent",
+               "முகு → முகம் (வே.க).": "tamil", "தூர் → தூரி → தூரிகை (வ.மொ.வ.).": "tamil", "நுனி -→ நுதி → துதி (த.வ.65)--;": "tamil",
+               "சில் → சின்ன Skt. chinnam": "", "see = p. 4": ""}
+    answer = {"list2": [{"list": [text.format("மேகம்", o) for o in origins] + [text.format("அகம்1௦akam,", "")] * 2}]}
+    here = [vars(e) for e in parse(answer)]
+    page = ROOT / "engine" / "verchol" / "page" / "sorkuvai.js"
+    there = in_node("(m, a) => m.parse(a).map((e) => [e, m.view(e.origin)])", answer, page)
+    assert [e for e, _ in there] == here
+    assert here[0] == {"headword": "மேகம்1", "meaning": "cloud, sky", "origin": "Skt. → த. தியானம்."}
+    assert here[-1]["headword"] == "அகம்10" and len(here) == len(origins) + 1
+    assert [v for _, v in there][:-1] == list(origins.values())

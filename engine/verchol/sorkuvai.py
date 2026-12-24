@@ -1,7 +1,7 @@
 """What the Tamil Etymological Dictionary says, from the search service of its publisher.
 
 செந்தமிழ்ச் சொற்பிறப்பியல் பேரகரமுதலி, Government of Tamil Nadu, https://sorkuvai.tn.gov.in.
-Shown to the reviewer, never used for a label (DECISIONS.md D-19). One request for each word
+Shown beside a word, never used for a label (DECISIONS.md D-19, D-27). One request for each word
 asked about, kept in a file so it is not asked twice: the site has a daily limit.
 """
 
@@ -44,8 +44,12 @@ def parse(answer: dict) -> list[Entry]:
             # a derivation has an arrow, an equals sign or a plus, or names a language; other brackets are citations
             origins = [b.strip() for b in re.findall(r"\[(.+?)(?:\]|$)", whole)
                        if re.search(r"→|=|\+|–| - |Skt|வ\.|E\.|<|>", b)]
-            out.append(Entry(lines[0], english[0] if english else "", " / ".join(origins)))
-    return out
+            origins = [re.sub(r"[-;,\s]+$", "", re.sub(r"\s+", " ", re.sub("-→", "→", x.replace("{}", "")))).strip()
+                       for x in origins]  # {} stands where the site lost some letters
+            head = re.match("[\u0b80-\u0bff]+[0-9௦]*", lines[0])
+            out.append(Entry((head[0] if head else lines[0]).replace("௦", "0"), english[0] if english else "",
+                             " / ".join(dict.fromkeys(origins))))
+    return list(dict.fromkeys(out))
 
 
 def _fetch(word: str) -> dict:
@@ -62,6 +66,9 @@ class EtymologicalDictionary:
                 for line in f:
                     r = json.loads(line)
                     self._known[r["word"]] = [Entry(**e) for e in r["entries"]]
+
+    def all(self) -> list[tuple[str, list[Entry]]]:
+        return sorted(self._known.items())
 
     def known(self, word: str) -> list[Entry] | None:
         return self._known.get(word)

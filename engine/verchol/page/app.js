@@ -1,5 +1,7 @@
 // The review page. No build step: the engine serves these files as they are.
 
+import { alike, view } from "./sorkuvai.js";
+
 const LABELS = {
   tamil: "Tamil",
   other_dravidian: "Other Dravidian",
@@ -83,17 +85,72 @@ function senseCard({ headword, gloss, decision }, titled) {
     !titled && decision.check && h("p", { class: "check" }, `${decision.check}.`));
 }
 
+const VIEWS = { tamil: ["tamil", "Tamil"], lent: ["tamil", "Tamil, and lent to Sanskrit"], loan: ["foreign", "A loan too"] };
+const raised = (form) => form.replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
+
+/** One entry of the Etymological Dictionary. */
+function schoolEntry({ headword, meaning, origin }) {
+  const [label, says] = VIEWS[view(origin)] ?? [];
+  return h("article", { class: "sense" },
+    h("h3", { lang: "ta" }, raised(headword)),
+    meaning && h("p", { class: "quote" }, meaning),
+    says && h("span", { class: `verdict ${label}` }, says),
+    h("p", { class: origin ? "quote" : "none" }, origin || "No origin given"));
+}
+
+/** What Pavanar's school says about a word from Sanskrit, the entries with the same meaning first. */
+function school(word, glosses) {
+  const line = h("p", { class: "tip-verdict", hidden: true });
+  const box = h("section", { class: "school" }, h("h2", {}, "Pavanar's school"), h("p", { class: "none caution" }, "In the ",
+    h("a", { href: "https://sorkuvai.tn.gov.in/", target: "_blank", rel: "noreferrer" }, "Tamil Etymological Dictionary")));
+  const waiting = h("p", { class: "none", role: "status" }, `Looking up ${word}.`);
+  box.append(waiting);
+  const load = async () => {
+    try {
+      const entries = await call("origin/etymology", { word });
+      const same = entries.filter((e) => glosses.some((g) => alike(g, e.meaning)));
+      const shown = same.length ? same : entries.filter((e) => e.origin);
+      const rest = entries.filter((e) => !shown.includes(e));
+      const more = rest.length > 0 && h("button", { class: "plain", onclick: () => more.replaceWith(...rest.map(schoolEntry)) },
+        `Show ${rest.length} other ${rest.length > 1 ? "meanings" : "meaning"}`);
+      const views = [...new Set(shown.map((e) => view(e.origin)).filter(Boolean))];
+      if (views.length) {
+        const [label, says] = views.length > 1 ? ["by_meaning", LABELS.by_meaning] : VIEWS[views[0]];
+        line.append(h("button", { class: "school-link", onclick: () => box.scrollIntoView({ block: "start" }) }, "Pavanar's school"), ": ",
+          h("span", { class: `verdict ${label}` }, says));
+        line.hidden = false;
+      }
+      waiting.replaceWith(...[
+        !entries.length && h("p", { class: "none" }, `Its dictionary has no entry for ${word} online.`),
+        entries.length > 0 && glosses.length > 0 && !same.length && h("p", { class: "none" }, "Listed, but not clearly with this meaning."),
+        ...shown.map(schoolEntry), more,
+      ].filter(Boolean));
+    } catch (e) {
+      waiting.textContent = e.message;
+    }
+  };
+  return { line, box, load };
+}
+
+/** The Sanskrit words behind a word, with their meanings: of a hybrid only the parts from Sanskrit. */
+function fromSanskrit(senses) {
+  const found = new Map();
+  for (const { headword, gloss, decision } of senses) {
+    if (!["foreign", "hybrid", "foreign_or_hybrid"].includes(decision.label) || !decision.language.includes("Sanskrit")) continue;
+    const parts = decision.label === "hybrid" ? decision.parts.filter((p) => p.language.includes("Sanskrit") && /^[\u0b82-\u0bd7]/.test(p.form)) : [];
+    for (const form of parts.length ? parts.map((p) => p.form) : [headword]) {
+      const stem = form.replace(/-(?=மை)/, "").match(/^[\u0b82-\u0bd7]+/)?.[0];
+      if (stem) found.set(stem, [...(found.get(stem) ?? []), ...(parts.length ? [] : [gloss])]);
+    }
+  }
+  return [...found];
+}
+
 /** What the Etymological Dictionary says: shown if already asked, else a button that asks. */
 function etymology(word, entries) {
   const box = h("div", {});
-  const show = (list) => box.replaceChildren(...(list.length
-    ? list.map((e) => h("article", { class: "sense" },
-        h("h3", { lang: "ta" }, e.headword),
-        e.meaning && h("p", { class: "quote" }, e.meaning),
-        h("p", { class: e.origin ? "quote" : "none" }, e.origin || "No origin given")))
-    : [h("p", { class: "none" }, "Not listed.")]));
+  const show = (list) => box.replaceChildren(...(list.length ? list.map(schoolEntry) : [h("p", { class: "none" }, "Not listed.")]));
   if (entries) show(entries);
-  else if (site) box.append(h("a", { href: "https://sorkuvai.tn.gov.in/", target: "_blank", rel: "noreferrer" }, "Look it up at sorkuvai.tn.gov.in"));
   else {
     const button = h("button", { class: "plain", onclick: async () => {
       button.disabled = true;
@@ -107,7 +164,7 @@ function etymology(word, entries) {
     box.append(button);
   }
   return h("section", {},
-    h("h2", {}, "Tamil Etymological Dictionary"),
+    h("h2", {}, "Tamil Etymological Dictionary, Pavanar's school"),
     h("p", { class: "none caution" }, "It derives many loanwords from Tamil roots too, so it does not decide labels."),
     box);
 }
@@ -326,10 +383,13 @@ function wordBox() {
     const mine = current = {};
     const x = scrollX;
     const y = scrollY;
+    const settle = () => {
+      if (current === mine) place(new DOMRect(at.x + x - scrollX, at.y + y - scrollY, at.width, at.height));
+    };
     const fill = (...content) => {
       if (current !== mine || !box.isConnected) return; // another word was opened, or the page was left
       body.replaceChildren(...content);
-      place(new DOMRect(at.x + x - scrollX, at.y + y - scrollY, at.width, at.height));
+      settle();
     };
     box.setAttribute("aria-label", word);
     box.showPopover();
@@ -337,7 +397,10 @@ function wordBox() {
     fill(verdict(r.label, r.language), h("p", { class: "none" }, "Loading."));
     try {
       const { senses } = await call(`origin/words/${encodeURIComponent(word)}`);
-      fill(senses.length > 1 && h("p", { class: "tip-verdict" }, verdict(r.label, r.language)) || "", ...senses.map((s) => senseCard(s)));
+      const schools = fromSanskrit(senses).map(([form, glosses]) => school(form, glosses));
+      fill((senses.length > 1 || schools.length > 0) && h("p", { class: "tip-verdict" }, verdict(r.label, r.language)) || "", ...schools.map((s) => s.line), ...senses.map((s) => senseCard(s)),
+        ...schools.map((s) => s.box));
+      await Promise.all(schools.map((s) => s.load().then(settle)));
     } catch (e) {
       fill(h("p", { role: "alert" }, e.message));
     }
@@ -471,7 +534,7 @@ function checkText() {
     h("div", { class: "sheet sheet-title" }, title.copy, title.area),
     h("div", { class: "sheet sheet-text" }, body.copy, body.area),
     h("footer", {}, status, types,
-      h("p", {}, "Click a marked word to see where it comes from.", site && " Your text stays in this browser.")),
+      h("p", {}, "Click a marked word to see where it comes from.", site && " Your text stays in this browser. Only a Sanskrit word that you click is looked up at sorkuvai.tn.gov.in.")),
     tip.box);
   for (const s of sheets) {
     s.area.value = draft[s.key];

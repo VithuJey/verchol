@@ -1,6 +1,7 @@
 // On the website there is no engine: app.js asks this file, which reads the results that
 // scripts/build_site.py wrote and keeps decisions through netlify/functions/reviews.mjs.
 
+import { parse } from "./sorkuvai.js";
 import { reader } from "./words.js";
 
 const PASSPHRASE = "verchol-passphrase";
@@ -73,6 +74,18 @@ async function lookUp(word) {
   return alone({ evidence }, "in none of the dictionaries");
 }
 
+/** The Tamil Etymological Dictionary: what the repository keeps, else its own site, which allows this. */
+async function etymology(word) {
+  const kept = await find("etymology", word);
+  if (kept) return kept;
+  const answer = await once(`https://sorkuvai.tn.gov.in/api?q=${encodeURIComponent(word)}`).catch(() => ({}));
+  if (["Success", "No Result Found", "Invalid Input"].includes(answer.status)) return parse(answer);
+  files.delete(`https://sorkuvai.tn.gov.in/api?q=${encodeURIComponent(word)}`);
+  throw new Error(answer.status === "Limit Exceeded"
+    ? "The dictionary site's daily limit is used up. Try again tomorrow."
+    : "The dictionary site did not answer. Try again later.");
+}
+
 async function call(path, body) {
   const url = new URL(path, "https://x/");
   const [, kind, word] = url.pathname.slice(1).split("/");
@@ -86,6 +99,7 @@ async function call(path, body) {
     if (!question) throw new Error("This item is not in the current data.");
     return question;
   }
+  if (kind === "etymology") return etymology(body.word);
   if (kind === "words") {
     if (!body) return lookUp(decodeURIComponent(word).normalize("NFC"));
     const labelled = await label();
