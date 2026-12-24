@@ -250,3 +250,11 @@ What they rest on differs, so one rule for all would be wrong:
 Five more words built on these wait with them, among them பொக்கசம் and முக்காரம்³. The totals in D-21 change to 41,121 Tamil, 38,610 foreign, 11,701 hybrid and 24,825 unclear.
 
 **Corrected:** the 45th, ஒர்லோஸ்கட்டை "clock", was Tamil only through a mistake. The Lexicon's brackets there hold French and Portuguese words, which were counted as Dravidian cognates. Only Dravidian languages count now, so it is foreign by its Grantha letter. குசை³ and பில்லடை, each resting on an Urdu word alone, became unclear.
+
+## D-23 The review page online is a snapshot (2026-12-24)
+
+The owner asked for the page on Netlify's free plan. Netlify functions are JavaScript, TypeScript or Go, so the engine cannot run there. The build runs the same engine once and writes all results as files (about 120 MB); no rule is written a second time in JavaScript.
+
+- Decisions are kept in Netlify Blobs, append-only, in the format of `data/reviews/origin.jsonl`. Each build reads them first. `scripts/pull_reviews.py` copies them into the repository, which stays the permanent record.
+- The page is public. Saving needs a passphrase, because a decision changes labels.
+- The build does not use ThamizhiMorph, so a listed word that could also be an inflected form shows only its own entry: பயில்வான் shows "wrestler" but not the verb பயில்.

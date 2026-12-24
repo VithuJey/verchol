@@ -8,3 +8,7 @@ graph.cypher
 
 # Raw dictionary downloads (rebuild with scripts/)
 data/raw/
+
+# The website
+node_modules/
+dist/

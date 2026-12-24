@@ -1,0 +1,8 @@
+{
+  "name": "verchol-site",
+  "private": true,
+  "type": "module",
+  "description": "Only for the Netlify function that keeps decisions. The engine is in engine/.",
+  "scripts": { "test": "node --test netlify/*.test.js" },
+  "dependencies": { "@netlify/blobs": "^11.1.15" }
+}

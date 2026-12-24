@@ -12,6 +12,7 @@ const LABELS = {
 const ANSWERS = ["tamil", "other_dravidian", "foreign", "hybrid"]; // keys 1 to 4
 const PAGE = 50;
 const NAME = "verchol-reviewer";
+const site = globalThis.verchol; // set by netlify/snapshot.js where there is no engine
 const main = document.getElementById("main");
 
 // ---------- helpers ----------
@@ -29,6 +30,7 @@ function h(tag, props = {}, ...children) {
 }
 
 async function call(path, body) {
+  if (site) return site.call(path, body);
   let response;
   try {
     response = await fetch(path, body && {
@@ -91,6 +93,7 @@ function etymology(word, entries) {
         h("p", { class: e.origin ? "quote" : "none" }, e.origin || "No origin given")))
     : [h("p", { class: "none" }, "Not listed.")]));
   if (entries) show(entries);
+  else if (site) box.append(h("a", { href: "https://sorkuvai.tn.gov.in/", target: "_blank", rel: "noreferrer" }, "Look it up at sorkuvai.tn.gov.in"));
   else {
     const button = h("button", { class: "plain", onclick: async () => {
       button.disabled = true;
@@ -114,6 +117,8 @@ function decide(onAnswer, onSkip) {
     localStorage.setItem(NAME, name.value);
     enable();
   } });
+  const passphrase = site && h("input", { type: "password", autocomplete: "current-password", value: localStorage.getItem(site.PASSPHRASE) ?? "",
+    oninput: () => localStorage.setItem(site.PASSPHRASE, passphrase.value) });
   const reason = h("input");
   const language = h("input");
   const answer = (label) => {
@@ -135,7 +140,8 @@ function decide(onAnswer, onSkip) {
     h("div", { class: "notes" },
       h("label", {}, "Reason, if you want to add one", reason),
       h("label", {}, "Source language", language),
-      h("label", {}, "Your name", name)),
+      h("label", {}, "Your name", name),
+      site && h("label", {}, "Passphrase", passphrase)),
     missing);
   return { box, answer };
 }
@@ -171,7 +177,7 @@ function questionView(q, open) {
 function review(path, empty) {
   const queue = h("aside", { class: "queue", "aria-label": "List" });
   const status = h("div", { role: "status" });
-  const body = h("div", { class: "question-body" }, h("p", { class: "loading" }, "Reading the dictionaries. The first time takes up to 20 seconds."));
+  const body = h("div", { class: "question-body" }, h("p", { class: "loading" }, site ? "Loading." : "Reading the dictionaries. The first time takes up to 20 seconds."));
   main.className = "review";
   main.replaceChildren(queue, h("div", { class: "question" }, status, body));
 
@@ -188,7 +194,7 @@ function review(path, empty) {
     const top = queue.scrollTop;
     queue.replaceChildren(
       h("p", { class: "queue-total" }, `${number(list.total)} to decide.`,
-        path === "origin/queue" && ` ${number(list.unsettled)} words wait for them.`),
+        path === "origin/queue" && list.unsettled !== undefined && ` ${number(list.unsettled)} words wait for them.`),
       h("ol", {}, list.items.map((x) => h("li", {},
         h("button", { "aria-current": x.id === id && "true", onclick: () => open(x.id) },
           h("span", { class: "queue-form", lang: "ta" }, x.form),
@@ -237,15 +243,24 @@ function review(path, empty) {
   };
 
   const save = async (q, answer) => {
-    form.box.inert = true;
+    const { box } = form;
+    box.inert = true;
+    const at = list.items.findIndex((x) => x.id === q.id);
+    const before = list.unsettled;
+    let unsettled;
     try {
-      const at = list.items.findIndex((x) => x.id === q.id);
-      const before = list.unsettled;
-      const { unsettled } = await call("origin/reviews", { id: q.id, ...answer });
+      ({ unsettled } = await call("origin/reviews", { id: q.id, ...answer }));
+    } catch (e) { // not saved: keep what was typed
+      box.inert = false;
+      fail(e, () => save(q, answer));
+      return;
+    }
+    try {
       const settled = before === undefined ? 0 : before - unsettled;
       status.replaceChildren(h("p", { class: "done" },
         h("span", {}, h("span", { lang: "ta" }, bare(q.form)), ` saved as ${LABELS[answer.label]}`,
-          settled > 0 && `, which settled ${number(settled)} ${settled === 1 ? "word" : "words"}`, "."),
+          settled > 0 && `, which settled ${number(settled)} ${settled === 1 ? "word" : "words"}`, ".",
+          site && q.words > 0 && " The words that wait for it follow at the next update."),
         h("button", { onclick: async (e) => {
           e.target.disabled = true;
           try {
@@ -298,7 +313,7 @@ function lookUp() {
   };
   main.className = "lookup";
   main.replaceChildren(
-    h("form", { onsubmit: submit }, h("label", { for: "word" }, "Tamil word, with or without endings"), h("div", {}, input, button)),
+    h("form", { onsubmit: submit }, h("label", { for: "word" }, site ? "Tamil word, without endings" : "Tamil word, with or without endings"), h("div", {}, input, button)),
     out);
   input.focus();
   return () => {};

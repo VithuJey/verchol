@@ -1,0 +1,14 @@
+# The review page as a website: a snapshot of the engine's results, and one function that
+# keeps decisions. See "On Netlify" in README.md.
+
+[build]
+  command = "python scripts/pull_reviews.py \"$URL\" --if-deployed && python scripts/build_site.py dist"
+  publish = "dist"
+  # A deploy costs credits, so skip pushes that change nothing on the site. "Trigger deploy" always builds.
+  ignore = "[ \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" ] && git diff --quiet \"$CACHED_COMMIT_REF\" \"$COMMIT_REF\" -- engine/verchol data netlify netlify.toml scripts/build_site.py scripts/pull_reviews.py package.json"
+
+[build.environment]
+  PYTHON_VERSION = "3.13"
+
+[functions]
+  directory = "netlify/functions"

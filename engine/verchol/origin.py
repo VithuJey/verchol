@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 import shutil
 import unicodedata
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import Enum
@@ -233,6 +233,7 @@ class OriginEngine:
         self._done: dict[int, Decision] = {}
         self._draft: dict[int, Decision] = {}  # of a circle being settled
         self._asked: set[int] | None = None  # entries needed by the one being tried
+        self._waits: dict[str, list[int]] | None = None
         self._used_by: dict[str | int, set[int]] = defaultdict(set)  # what to redo after a review
         for review in reviews:
             self.review(review)
@@ -259,6 +260,7 @@ class OriginEngine:
             self.reviews.pop(review["id"], None)
         else:
             self.reviews[review["id"]] = review
+        self._waits = None
         stale: list[str | int] = [self.by_id.get(review["id"], review["id"])]
         while stale:
             key = stale.pop()
@@ -340,14 +342,21 @@ class OriginEngine:
 
     def queue(self) -> list[tuple[str, int, tuple[str, ...]]]:
         """What unclear words wait for: (id, how many words, examples), most used first."""
-        count: Counter[str] = Counter()
-        examples: dict[str, list[str]] = defaultdict(list)
-        for i, e in enumerate(self.entries):
-            for key in self._decide(i).waits_for:
-                count[key] += 1
-                if len(examples[key]) < 5 and key != e.id:
-                    examples[key].append(e.r["headword"])
-        return [(k, n, tuple(examples[k])) for k, n in sorted(count.items(), key=lambda x: (-x[1], x[0]))]
+        return [(k, len(v), tuple([self.entries[i].r["headword"] for i in v if self.entries[i].id != k][:5]))
+                for k, v in sorted(self._waiting().items(), key=lambda x: (-len(x[1]), x[0]))]
+
+    def _waiting(self) -> dict[str, list[int]]:
+        """Queue id -> the entries that wait for it. Kept until the next review."""
+        if self._waits is None:
+            self._waits = defaultdict(list)
+            for i in range(len(self.entries)):
+                for key in self._decide(i).waits_for:
+                    self._waits[key].append(i)
+        return self._waits
+
+    def words(self) -> list[str]:
+        """Every spelling the Lexicon lists, and those only Wiktionary settles."""
+        return sorted(set(self.by_stem) | set(self.wiktionary.settling.values()))
 
     def grantha(self) -> list[tuple[str, int, tuple[str, ...]]]:
         """The part of the queue with a Grantha letter that the sources call Tamil (D-22)."""
@@ -367,7 +376,7 @@ class OriginEngine:
             form = self.entries[found[0]].stem if found else form
         else:
             roman, found = translit(_head(form)[0]), self._targets(form)
-        waiting = [i for i, e in enumerate(self.entries) if key in self._decide(i).waits_for and e.id != key]
+        waiting = [i for i in self._waiting().get(key, ()) if self.entries[i].id != key]
         words = {self.entries[i].stem for i in found} or {_head(form)[0]}
         return Question(
             key, form, len(waiting), tuple(self._sense(i) for i in waiting[:50]), tuple(self._sense(i) for i in found),

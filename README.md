@@ -90,6 +90,22 @@ Decisions are appended to `data/reviews/origin.jsonl`. Commit that file to keep 
 
 [foma](https://fomafst.github.io) is optional (`apt install foma`, `brew install foma`). With it, ThamizhiMorph also reads some pronouns and irregular verbs that the engine's own rules miss.
 
+### On Netlify
+
+`netlify.toml` puts the review page online. Netlify does not run Python for visitors, so `scripts/build_site.py` writes every result as plain files, and one small function keeps the decisions.
+
+1. In Netlify, choose "Add new project", then "Import an existing project", and pick this repository. Leave the build settings as they are.
+2. Add an environment variable `VERCHOL_PASSPHRASE` with a long passphrase of your own. Without it the page works but saves nothing.
+3. Deploy. The page asks for the passphrase beside your name.
+
+Anyone with the address can read the page; only the passphrase saves decisions. A decision takes its word off the list at once, and the words that wait for it follow at the next deploy ("Trigger deploy" in Netlify). To copy the decisions into the repository:
+
+```bash
+VERCHOL_PASSPHRASE='...' python scripts/pull_reviews.py https://<your-site>.netlify.app
+```
+
+The online page looks words up without their endings, and the extension still needs `verchol serve`.
+
 ## Review workflow of the five gates
 
 Words in Queue A go through a five-step checklist, enforced in order by the API:
