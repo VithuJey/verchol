@@ -12,32 +12,18 @@
 </head>
 <body>
   <header class="nav">
-    <a class="nav-name" lang="ta" href="#text">வேர்ச்சொல்</a>
+    <a class="nav-name" lang="ta" href="#text" title="Home">வேர்ச்சொல்</a>
     <span id="here"></span>
-    <button id="settings" class="icon" aria-label="Settings" aria-haspopup="dialog">
+    <button id="settings" class="icon" aria-label="Settings" popovertarget="menu">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 7.2 19.6l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.4 7.2l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.31l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
   </header>
-  <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
-    <div class="drawer-body">
-      <header>
-        <h2 id="drawer-title">Settings</h2>
-        <button class="icon" aria-label="Close">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </header>
-      <nav aria-label="Pages">
-        <h3>Write</h3>
-        <a href="#text"><strong>Notepad</strong><span>Type or paste a text and see its loanwords</span></a>
-        <h3>Dictionaries</h3>
-        <a href="#word"><strong>Look up a word</strong><span>The meanings and origin of one word</span></a>
-        <h3>Review</h3>
-        <a href="#roots"><strong>Unclear roots</strong><span>Roots that no dictionary settles, most used first</span></a>
-        <a href="#grantha"><strong>Grantha letters</strong><span>Words with a Grantha letter that the sources call Tamil</span></a>
-        <a href="#disagreements"><strong>Disagreements</strong><span>Words on which the dictionaries differ</span></a>
-      </nav>
-    </div>
-  </dialog>
+  <nav id="menu" class="menu" aria-label="Pages" popover>
+    <h2>Review</h2>
+    <a href="#roots"><strong>Unclear roots</strong><span>Roots that no dictionary settles, most used first</span></a>
+    <a href="#grantha"><strong>Grantha letters</strong><span>Words with a Grantha letter that the sources call Tamil</span></a>
+    <a href="#disagreements"><strong>Disagreements</strong><span>Words on which the dictionaries differ</span></a>
+  </nav>
   <main id="main"></main>
   <script type="module" src="app.js"></script>
 </body>

@@ -289,54 +289,20 @@ function review(path, empty) {
   };
 }
 
-function lookUp() {
-  const input = h("input", { id: "word", lang: "ta", placeholder: "எலிப்பாஷாணம்", autocomplete: "off" });
-  const button = h("button", {}, "Look up");
-  const out = h("div", { role: "status" });
-  const submit = async (e) => {
-    e.preventDefault();
-    const word = input.value.trim();
-    if (!word) return;
-    button.disabled = true;
-    try {
-      const r = await call(`origin/words/${encodeURIComponent(word)}`);
-      const only = r.senses.length === 1 ? r.senses[0] : undefined;
-      const notes = [only?.decision.check, r.note].filter(Boolean).map((x) => `${x[0].toUpperCase()}${x.slice(1)}.`);
-      out.replaceChildren(
-        h("h1", {}, marked(only?.headword ?? r.word, only?.decision ?? { label: r.label, parts: [] })),
-        h("p", { class: "lead" }, verdict(r.label, only?.decision.language), notes.map((x) => h("span", { class: "note" }, x))),
-        h("div", { class: "senses" }, r.senses.map((s) => senseCard(s, Boolean(only)))));
-    } catch (x) {
-      out.replaceChildren(h("p", { class: "error" }, x.message));
-    } finally {
-      button.disabled = false;
-    }
-  };
-  main.className = "lookup";
-  main.replaceChildren(
-    h("form", { onsubmit: submit }, h("label", { for: "word" }, "Tamil word, with or without endings"), h("div", {}, input, button)),
-    out);
-  input.focus();
-  return () => {};
-}
-
-// Labels in the order of the list below a checked text. Tamil words are not underlined or listed.
-const GROUPS = [
-  ["Foreign and hybrid", ["foreign", "foreign_or_hybrid", "hybrid"]],
-  ["Depends on the meaning", ["by_meaning"]],
-  ["From another Dravidian language", ["other_dravidian"]],
-  ["Unclear", ["unclear"]],
-];
-const COUNTS = [
-  ["foreign or hybrid", GROUPS[0][1]],
-  ["depending on the meaning", ["by_meaning"]],
-  ["from another Dravidian language", ["other_dravidian"]],
-  ["Tamil", ["tamil"]],
-  ["unclear", ["unclear"]],
-];
 const BATCH = 2000;
 const PAUSE = 500; // ms without typing before new words are checked
 const draft = { title: "", text: "" }; // kept while the page is open
+
+/** The share of each label in percent, adding up to 100. */
+function shares(labels) {
+  const parts = Object.keys(LABELS).map((label) => {
+    const exact = (100 * labels.filter((x) => x === label).length) / labels.length;
+    return { label, exact, percent: Math.floor(exact) };
+  }).filter((x) => x.exact > 0);
+  let left = 100 - parts.reduce((sum, x) => sum + x.percent, 0);
+  for (const x of parts.toSorted((a, b) => (b.exact % 1) - (a.exact % 1))) if (left-- > 0) x.percent += 1;
+  return parts;
+}
 
 /** A small box beside a word, with where the word comes from. */
 function wordBox() {
@@ -384,7 +350,7 @@ function checkText() {
   const known = new Map(); // word -> its label
   const sheet = (key, placeholder) => ({
     key,
-    area: h("textarea", { lang: "ta", rows: "1", spellcheck: "false", autocomplete: "off", placeholder, "aria-label": key === "title" ? "Title" : "Text" }),
+    area: h("textarea", { lang: "ta", rows: "1", spellcheck: "false", autocomplete: "off", placeholder, "aria-label": key === "title" ? "Title" : "Text", "aria-keyshortcuts": "Control+Enter" }),
     copy: h("div", { class: "sheet-copy", lang: "ta", "aria-hidden": "true" }),
     typing: -1, // where a word is being typed: not underlined before it is finished
   });
@@ -392,13 +358,10 @@ function checkText() {
   const body = sheet("text", "Type or paste a Tamil text");
   const sheets = [title, body];
   const status = h("div", { role: "status" });
-  const summary = h("summary", {});
-  const list = h("div", {});
-  const words = h("details", { class: "words", hidden: true }, summary, list);
+  const types = h("p", { class: "types" });
   const tip = wordBox();
   let timer;
   let busy = false;
-  let listed; // what the list shows
 
   /** The Tamil words of a text: [start, end, word]. */
   const find = (text) => [...text.matchAll(/[\u0B82-\u0BD7][\u0B82-\u0BD7\u200B-\u200D]*/g)].map((m) =>
@@ -418,33 +381,9 @@ function checkText() {
     copy.replaceChildren(...pieces, `${text.slice(end)}\u200B`); // the last line counts even when it is empty
   };
 
-  const drawList = (found) => {
-    const times = new Map();
-    for (const [, , word] of found) if (known.has(word)) times.set(word, (times.get(word) ?? 0) + 1);
-    const now = [...times].join();
-    if (now === listed) return;
-    listed = now;
-    const all = [...times.keys()];
-    const having = (labels) => all.filter((w) => labels.includes(known.get(w).label));
-    const row = (word) => {
-      const r = known.get(word);
-      const button = h("button", { onclick: () => {
-        tip.open(word, r, button.firstChild.getBoundingClientRect());
-        tip.box.focus({ preventScroll: true });
-      } },
-        h("span", { class: `mark ${r.label}`, lang: "ta" }, word),
-        verdict(r.label, r.language),
-        h("span", { class: "none" }, [r.source, times.get(word) > 1 && `${number(times.get(word))} times`].filter(Boolean).join(", ")));
-      return h("li", {}, button);
-    };
-    words.hidden = !all.length;
-    status.replaceChildren();
-    summary.replaceChildren(`${number(all.length)} ${all.length === 1 ? "word" : "different words"}: `,
-      COUNTS.map(([name, labels]) => [having(labels).length, name]).filter(([n]) => n > 0)
-        .map(([n, name]) => `${number(n)} ${name}`).join(", "));
-    list.replaceChildren(...GROUPS.map(([title, labels]) => [title, having(labels)]).filter(([, here]) => here.length > 0)
-      .map(([title, here]) => h("section", {}, h("h2", {}, `${title} (${number(here.length)})`), h("ul", { class: "found" }, here.map(row)))));
-  };
+  /** Every word counts as often as it is used. */
+  const drawTypes = (found) => types.replaceChildren(...shares(found.map(([, , word]) => known.get(word).label)).map(({ label, percent }) =>
+    h("span", { class: label }, h("strong", {}, percent ? `${percent}%` : "<1%"), ` ${LABELS[label]}`)));
 
   const check = async () => {
     clearTimeout(timer);
@@ -457,20 +396,19 @@ function checkText() {
         const fresh = [...new Set(found.map(([, , word]) => word))].filter((w) => !known.has(w)).slice(0, BATCH);
         if (!fresh.length) {
           sheets.forEach(drawSheet);
-          drawList(found);
+          status.replaceChildren();
+          drawTypes(found);
           return;
         }
         if (!known.size) status.replaceChildren(h("p", { class: "loading" }, site ? "Loading the dictionaries." : "Reading the dictionaries. The first time takes up to 20 seconds."));
         const labelled = await call("origin/words", { words: fresh });
         for (const word of fresh) {
-          const r = labelled[word] ?? { label: "unclear", language: "", source: "" }; // too long for the engine
-          r.source ??= r.evidence[0]?.source ?? "";
-          if (r.label === "by_meaning") r.language = r.source = ""; // each meaning has its own
+          const r = labelled[word] ?? { label: "unclear", language: "" }; // too long for the engine
+          if (r.label === "by_meaning") r.language = ""; // each meaning has its own
           known.set(word, r);
         }
       }
     } catch (e) {
-      listed = undefined;
       status.replaceChildren(h("p", { class: "error" }, e.message, h("button", { onclick: check }, "Try again")));
     } finally {
       busy = false;
@@ -501,6 +439,16 @@ function checkText() {
       const word = mark.dataset.word;
       tip.open(word, known.get(word), lines.find((r) => e.clientY <= r.bottom) ?? lines[0]);
     });
+    area.addEventListener("keydown", (e) => { // the same without a mouse: the word at the cursor
+      if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      let end = 0;
+      const mark = [...s.copy.childNodes].find((x) => (end += x.textContent.length) >= area.selectionStart
+        && x.nodeType === Node.ELEMENT_NODE);
+      if (!mark || end - mark.textContent.length > area.selectionStart) return;
+      tip.open(mark.dataset.word, known.get(mark.dataset.word), mark.getClientRects()[0]);
+      tip.box.focus({ preventScroll: true });
+    });
   }
   // Title and text read as one page: Enter and the arrow keys move between them.
   const go = (e, { area }, at) => {
@@ -509,7 +457,7 @@ function checkText() {
     area.setSelectionRange(at, at);
   };
   title.area.addEventListener("keydown", (e) => {
-    if (e.isComposing || e.shiftKey) return;
+    if (e.isComposing || e.shiftKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "Enter" || (e.key === "ArrowDown" && title.area.selectionEnd === draft.title.length)) go(e, body, 0);
   });
   body.area.addEventListener("keydown", (e) => {
@@ -520,7 +468,7 @@ function checkText() {
   main.replaceChildren(
     h("div", { class: "sheet sheet-title" }, title.copy, title.area),
     h("div", { class: "sheet sheet-text" }, body.copy, body.area),
-    h("footer", {}, status, words,
+    h("footer", {}, status, types,
       h("p", {}, "Click an underlined word to see where it comes from.", site && " Your text stays in this browser.")),
     tip.box);
   for (const s of sheets) {
@@ -538,19 +486,15 @@ const PAGES = {
   "#grantha": () => review("origin/grantha", "No word with a Grantha letter is waiting for you."),
   "#disagreements": () => review("origin/checks", "The dictionaries have no open disagreements."),
   "#text": checkText,
-  "#word": lookUp,
 };
 let onKey = () => {};
 
-const drawer = document.getElementById("drawer");
-const links = [...drawer.querySelectorAll("a")];
-document.getElementById("settings").addEventListener("click", () => drawer.showModal());
-// The body fills the drawer, so a click on the dialog itself is one beside it.
-drawer.addEventListener("click", (e) => { if (e.target === drawer || e.target.closest("a, button")) drawer.close(); });
+const menu = document.getElementById("menu");
+const links = [...menu.querySelectorAll("a")];
+menu.addEventListener("click", (e) => { if (e.target.closest("a")) menu.hidePopover(); });
 
 function route() {
   const page = PAGES[location.hash] ? location.hash : FRONT;
-  drawer.close();
   for (const a of links) {
     if (a.hash === page) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
@@ -563,7 +507,7 @@ function route() {
 
 addEventListener("hashchange", route);
 addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || drawer.open || e.target.closest?.("input")) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || menu.matches(":popover-open") || e.target.closest?.("input")) return;
   onKey(e.key.toLowerCase());
 });
 route();
