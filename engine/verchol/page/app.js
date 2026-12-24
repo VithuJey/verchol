@@ -336,7 +336,7 @@ const COUNTS = [
 ];
 const BATCH = 2000;
 const PAUSE = 500; // ms without typing before new words are checked
-let text = ""; // kept while the page is open
+const draft = { title: "", text: "" }; // kept while the page is open
 
 /** A small box beside a word, with where the word comes from. */
 function wordBox() {
@@ -346,14 +346,13 @@ function wordBox() {
 
   const place = (at) => {
     const edge = 12;
+    const gap = 6;
     const width = document.documentElement.clientWidth;
     const left = Math.max(edge, Math.min(at.left, width - box.offsetWidth - edge));
     const below = innerHeight - at.bottom;
-    const above = below < box.offsetHeight + edge && at.top > below;
-    box.classList.toggle("above", above);
+    const above = below < box.offsetHeight + gap + edge && at.top > below;
     box.style.left = `${left + scrollX}px`;
-    box.style.top = `${(above ? at.top - box.offsetHeight - edge : at.bottom + edge) + scrollY}px`;
-    box.style.setProperty("--tip", `${Math.min(Math.max(at.left + Math.min(at.width, 60) / 2 - left, 16), box.offsetWidth - 16)}px`);
+    box.style.top = `${(above ? at.top - box.offsetHeight - gap : at.bottom + gap) + scrollY}px`;
   };
 
   /** at: where the word is on the screen. */
@@ -380,28 +379,37 @@ function wordBox() {
   return { box, open, close: () => { current = undefined; box.hidePopover(); } };
 }
 
-/** A sheet to type or paste on. The underlines are drawn on a copy of the text that lies behind it. */
+/** A page to write on: a title and a text. The underlines are drawn on a copy of each that lies behind it. */
 function checkText() {
   const known = new Map(); // word -> its label
-  const area = h("textarea", { id: "text", lang: "ta", spellcheck: "false", autocomplete: "off" });
-  const copy = h("div", { class: "sheet-copy", lang: "ta", "aria-hidden": "true" });
+  const sheet = (key, placeholder) => ({
+    key,
+    area: h("textarea", { lang: "ta", rows: "1", spellcheck: "false", autocomplete: "off", placeholder, "aria-label": key === "title" ? "Title" : "Text" }),
+    copy: h("div", { class: "sheet-copy", lang: "ta", "aria-hidden": "true" }),
+    typing: -1, // where a word is being typed: not underlined before it is finished
+  });
+  const title = sheet("title", "Untitled");
+  const body = sheet("text", "Type or paste a Tamil text");
+  const sheets = [title, body];
   const status = h("div", { role: "status" });
+  const summary = h("summary", {});
   const list = h("div", {});
+  const words = h("details", { class: "words", hidden: true }, summary, list);
   const tip = wordBox();
-  let typing = -1; // where a word is being typed: not underlined before it is finished
   let timer;
   let busy = false;
   let listed; // what the list shows
 
-  /** The Tamil words of the text: [start, end, word]. */
-  const find = () => [...text.matchAll(/[\u0B82-\u0BD7][\u0B82-\u0BD7\u200B-\u200D]*/g)].map((m) =>
+  /** The Tamil words of a text: [start, end, word]. */
+  const find = (text) => [...text.matchAll(/[\u0B82-\u0BD7][\u0B82-\u0BD7\u200B-\u200D]*/g)].map((m) =>
     // Zero-width joiners inside a word are typing marks, not letters.
     [m.index, m.index + m[0].length, m[0].replace(/[\u200B-\u200D]/g, "").normalize("NFC")]);
 
-  const drawSheet = (found) => {
+  const drawSheet = ({ key, copy, typing }) => {
+    const text = draft[key];
     const pieces = [];
     let end = 0;
-    for (const [from, to, word] of found) {
+    for (const [from, to, word] of find(text)) {
       const label = known.get(word)?.label;
       if (!label || label === "tamil" || (from < typing && typing <= to)) continue;
       pieces.push(text.slice(end, from), h("span", { class: `mark ${label}`, "data-word": word }, text.slice(from, to)));
@@ -416,8 +424,8 @@ function checkText() {
     const now = [...times].join();
     if (now === listed) return;
     listed = now;
-    const words = [...times.keys()];
-    const having = (labels) => words.filter((w) => labels.includes(known.get(w).label));
+    const all = [...times.keys()];
+    const having = (labels) => all.filter((w) => labels.includes(known.get(w).label));
     const row = (word) => {
       const r = known.get(word);
       const button = h("button", { onclick: () => {
@@ -429,24 +437,26 @@ function checkText() {
         h("span", { class: "none" }, [r.source, times.get(word) > 1 && `${number(times.get(word))} times`].filter(Boolean).join(", ")));
       return h("li", {}, button);
     };
-    status.replaceChildren(...(words.length ? [h("p", { class: "lead" }, `Different words: ${number(words.length)}. `,
+    words.hidden = !all.length;
+    status.replaceChildren();
+    summary.replaceChildren(`${number(all.length)} ${all.length === 1 ? "word" : "different words"}: `,
       COUNTS.map(([name, labels]) => [having(labels).length, name]).filter(([n]) => n > 0)
-        .map(([n, name]) => `${number(n)} ${name}`).join(", "), ".")] : []));
+        .map(([n, name]) => `${number(n)} ${name}`).join(", "));
     list.replaceChildren(...GROUPS.map(([title, labels]) => [title, having(labels)]).filter(([, here]) => here.length > 0)
       .map(([title, here]) => h("section", {}, h("h2", {}, `${title} (${number(here.length)})`), h("ul", { class: "found" }, here.map(row)))));
   };
 
   const check = async () => {
     clearTimeout(timer);
-    typing = -1;
+    for (const s of sheets) s.typing = -1;
     if (busy) return; // looks at the text again when it is done
     busy = true;
     try {
       for (;;) {
-        const found = find();
+        const found = sheets.flatMap((s) => find(draft[s.key]));
         const fresh = [...new Set(found.map(([, , word]) => word))].filter((w) => !known.has(w)).slice(0, BATCH);
         if (!fresh.length) {
-          drawSheet(found);
+          sheets.forEach(drawSheet);
           drawList(found);
           return;
         }
@@ -467,40 +477,58 @@ function checkText() {
     }
   };
 
-  area.addEventListener("input", (e) => {
-    text = area.value;
-    tip.close();
-    clearTimeout(timer);
-    const typed = e.inputType !== "insertFromPaste" && e.inputType !== "insertFromDrop";
-    typing = typed ? area.selectionStart : -1;
-    drawSheet(find()); // the words known so far move along at once
-    timer = setTimeout(check, typed ? PAUSE : 0);
-  });
-
-  // The sheet lies over its copy, so ask which underlined word is below the pointer.
-  const under = (e) => document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.parentElement === copy);
+  // A sheet lies over its copy, so ask which underlined word is below the pointer.
+  const under = (e) => document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.parentElement?.className === "sheet-copy");
   let editing = false;
-  area.addEventListener("pointerdown", () => { editing = document.activeElement === area; });
-  area.addEventListener("pointermove", (e) => area.classList.toggle("on-word", Boolean(under(e))));
-  area.addEventListener("click", (e) => {
-    const mark = under(e);
-    if (!mark || area.selectionStart !== area.selectionEnd) return;
-    if (e.pointerType === "touch" && !editing) area.blur(); // or the keyboard would cover the box
-    const lines = [...mark.getClientRects()]; // a long word can be broken over two lines
-    const word = mark.dataset.word;
-    tip.open(word, known.get(word), lines.find((r) => e.clientY <= r.bottom) ?? lines[0]);
+  for (const s of sheets) {
+    const { area, key } = s;
+    area.addEventListener("input", (e) => {
+      draft[key] = area.value;
+      tip.close();
+      clearTimeout(timer);
+      const typed = e.inputType !== "insertFromPaste" && e.inputType !== "insertFromDrop";
+      s.typing = typed ? area.selectionStart : -1;
+      drawSheet(s); // the words known so far move along at once
+      timer = setTimeout(check, typed ? PAUSE : 0);
+    });
+    area.addEventListener("pointerdown", () => { editing = document.activeElement === area; });
+    area.addEventListener("pointermove", (e) => area.classList.toggle("on-word", Boolean(under(e))));
+    area.addEventListener("click", (e) => {
+      const mark = under(e);
+      if (!mark || area.selectionStart !== area.selectionEnd) return;
+      if (e.pointerType === "touch" && !editing) area.blur(); // or the keyboard would cover the box
+      const lines = [...mark.getClientRects()]; // a long word can be broken over two lines
+      const word = mark.dataset.word;
+      tip.open(word, known.get(word), lines.find((r) => e.clientY <= r.bottom) ?? lines[0]);
+    });
+  }
+  // Title and text read as one page: Enter and the arrow keys move between them.
+  const go = (e, { area }, at) => {
+    e.preventDefault();
+    area.focus();
+    area.setSelectionRange(at, at);
+  };
+  title.area.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.shiftKey) return;
+    if (e.key === "Enter" || (e.key === "ArrowDown" && title.area.selectionEnd === draft.title.length)) go(e, body, 0);
+  });
+  body.area.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp" && !e.isComposing && !e.shiftKey && body.area.selectionEnd === 0) go(e, title, draft.title.length);
   });
 
-  main.className = "lookup";
+  main.className = "pad";
   main.replaceChildren(
-    h("label", { for: "text", class: "sheet-label" }, "Type or paste a Tamil text. Click an underlined word to see where it comes from."),
-    h("div", { class: "sheet" }, copy, area),
-    site && h("p", { class: "none sheet-note" }, "Your text stays in this browser.") || "",
-    status, list, tip.box);
-  area.value = text;
-  drawSheet(find());
-  if (text) check();
-  area.focus();
+    h("div", { class: "sheet sheet-title" }, title.copy, title.area),
+    h("div", { class: "sheet sheet-text" }, body.copy, body.area),
+    h("footer", {}, status, words,
+      h("p", {}, "Click an underlined word to see where it comes from.", site && " Your text stays in this browser.")),
+    tip.box);
+  for (const s of sheets) {
+    s.area.value = draft[s.key];
+    drawSheet(s);
+  }
+  if (draft.title || draft.text) check();
+  body.area.focus();
   return () => {};
 }
 

@@ -118,28 +118,35 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 .lookup form div { display: flex; gap: 0.6rem; margin-bottom: 2.5rem; }
 .lookup input { flex: 1; font: 1.4rem/1.5 var(--text); }
 .lookup form button { padding: 0.5rem 1.3rem; border: 0; border-radius: 4px; background: var(--ink); color: #fff; font-weight: 600; }
-.sheet-label { display: block; margin-bottom: 0.6rem; }
+
+/* Check a text: an empty page to write on. */
+.pad { display: flex; flex-direction: column; width: 100%; max-width: 50rem; min-height: calc(100dvh - 3.4rem); margin-inline: auto; padding: clamp(2rem, 11vh, 6.5rem) 3rem 1.5rem; }
 /* The text area lies exactly over its copy, which carries the underlines, and grows with it. */
-.sheet { display: grid; min-height: 45vh; border: 1px solid var(--soft); border-radius: 4px; background: var(--paper); }
-.sheet:focus-within { outline: 3px solid var(--other_dravidian); outline-offset: 2px; }
-.sheet > * { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 1.25rem 1.5rem; border: 0; font: 1.3rem/2.1 var(--text); letter-spacing: normal; white-space: pre-wrap; overflow-wrap: break-word; }
+.sheet { display: grid; }
+.sheet > * { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 0; border: 0; font: inherit; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: break-word; }
+.sheet-title { font: 700 2.5rem/1.5 var(--text); margin-bottom: 0.75rem; }
+.sheet-text { flex: 1; font: 1.15rem/1.95 var(--text); }
 .sheet-copy { color: transparent; forced-color-adjust: none; user-select: none; }
 .sheet textarea { display: block; width: 100%; background: none; resize: none; overflow: hidden; outline: none; }
+.sheet textarea::placeholder { color: var(--ink); opacity: 0.3; }
+.sheet textarea::selection { background: rgb(43 88 171 / 0.2); }
 .sheet textarea.on-word { cursor: pointer; }
-.sheet-note { margin-top: 0.6rem; }
+.pad footer { margin-top: 2.5rem; color: var(--soft); font-size: 0.9rem; }
+.pad footer > p { margin-top: 0.4rem; }
+.pad .loading { font-size: inherit; }
+.words summary { width: fit-content; margin-left: -0.4rem; padding: 0.2rem 0.4rem; border-radius: 4px; cursor: pointer; }
+.words summary:hover { background: var(--shade); }
+.words section h2 { margin: 1.25rem 0 0.3rem; color: var(--ink); font-size: 1rem; font-weight: 650; }
 
-.tip { position: absolute; inset: auto; margin: 0; padding: 0; width: min(25rem, calc(100vw - 1.5rem)); border: 1px solid var(--ink); border-radius: 6px; background: var(--paper); color: var(--ink); overflow: visible; box-shadow: 0 6px 24px rgb(22 33 29 / 0.18); }
+.tip { position: absolute; inset: auto; margin: 0; padding: 0; width: min(23rem, calc(100vw - 1.5rem)); border: 1px solid rgb(22 33 29 / 0.1); border-radius: 10px; background: var(--paper); color: var(--ink); overflow: hidden; box-shadow: 0 12px 32px rgb(22 33 29 / 0.14), 0 2px 6px rgb(22 33 29 / 0.06); }
 .tip:focus { outline: none; }
-.tip::before { content: ""; position: absolute; left: var(--tip); top: -0.45rem; width: 0.8rem; height: 0.8rem; margin-left: -0.4rem; border: solid var(--ink); border-width: 1px 0 0 1px; background: var(--paper); transform: rotate(45deg); }
-.tip.above::before { top: auto; bottom: -0.45rem; transform: rotate(225deg); }
-.tip-body { position: relative; max-height: min(22rem, 45vh); padding: 0.9rem 1.1rem; border-radius: 6px; background: var(--paper); overflow-y: auto; }
+.tip-body { max-height: min(22rem, 45vh); padding: 0.8rem 1rem; overflow-y: auto; }
 .tip-verdict { margin-bottom: 0.75rem; }
 .tip .sense + .sense { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .lookup section h2 { margin: 2rem 0 0.4rem; font-size: 1.05rem; font-weight: 650; }
-.found li { border-top: 1px solid var(--line); }
-.found button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; width: 100%; padding: 0.6rem 0; border: 0; background: none; text-align: left; }
+.found button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.9rem; width: calc(100% + 0.8rem); margin-left: -0.4rem; padding: 0.35rem 0.4rem; border: 0; border-radius: 4px; background: none; text-align: left; }
 .found button:hover { background: var(--shade); }
-.found .mark { font-size: 1.2rem; }
+.found .mark { color: var(--ink); font-size: 1.15rem; }
 .note { margin-left: 0.75rem; color: var(--soft); }
 .senses { display: grid; gap: 2rem; margin-top: 2rem; }
 .senses .sense + .sense { margin-top: 0; }
@@ -155,5 +162,7 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
   .notes { grid-template-columns: 1fr 1fr; grid-auto-flow: row; gap: 0.5rem; }
   .notes label:first-child { grid-column: 1 / -1; }
   .lookup { padding: 1.5rem 1.25rem 3rem; }
+  .pad { padding: 1.75rem 1.25rem 1.25rem; }
+  .sheet-title { font-size: 2rem; }
   kbd { display: none; }
 }
