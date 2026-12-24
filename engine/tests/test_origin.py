@@ -87,6 +87,24 @@ def test_an_urdu_word_in_the_brackets_is_no_dravidian_cognate():
     assert engine([rec("அகம்", "X", cognates=[{"language": "Urdu", "form": "x"}])]).decide("அகம்").label == Label.UNCLEAR
 
 
+def test_no_tamil_word_begins_with_these_letters():
+    e = engine([rec("ரூசு", "X"), rec("ரெண்டு", "Two", see="இரண்டு"), rec("இரண்டு", "Two"), rec("இறக்கை", "Wing"),
+                rec("ரக்கை", "Wing"), rec("டமாரெனல்", "Onom. expr."), rec("லே", "Hallo"), rec("யாரி", "X"), rec("ரூசுமரம்", "", see="ரூசு")],
+               [tamil("iraṇṭu", "two"), tamil("iṟakkai", "wing", "2")])
+    assert [e.decide(w).label.value for w in ("ரூசு", "ரூசுமரம்", "ரோட்டரி", "ரெண்டு")] == ["foreign"] * 3 + ["tamil"]
+    assert "ரூ" in e.decide("ரூசு").senses[0].decision.evidence[0].says
+    # short for a Tamil word, a sound, a call, an allowed beginning, an ending written apart
+    for w in ("ரக்கை", "டமாரெனல்", "லே", "யாரி", "டமாலென்று", "யும்", "யின்"):
+        assert e.decide(w).label == Label.UNCLEAR, w
+
+
+def test_a_sanskrit_prefix_is_only_a_hint():
+    e = engine([rec("உபகாரம்", "Help", "Sanskrit"), rec("உப்பு", "Salt"), rec("உபவனி", "X"), rec("உபரசம்", "Y", "Sanskrit")])
+    assert e.decide("உபவனி").label == Label.UNCLEAR
+    assert e.question(e.decide("உபவனி").senses[0].id).hint.endswith("உப: 2 foreign or hybrid, 0 Tamil or Dravidian")
+    assert e.question(e.decide("உப்பு").senses[0].id).hint == ""
+
+
 def test_doubtful_origin_settles_nothing():
     assert engine([rec("அகம்", "House", "Sanskrit", "x", certainty="doubtful")]).decide("அகம்").label == Label.UNCLEAR
 

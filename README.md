@@ -92,6 +92,8 @@ Decisions are appended to `data/reviews/origin.jsonl`. Commit that file to keep 
 
 **Check a text** marks the foreign and hybrid words of a pasted text and names the source of each.
 
+A word that no source settles and that begins with ட, ர, ல, ய (not யா) or வோ counts as foreign, because no Tamil word begins so. A Sanskrit prefix such as உப is only shown as a hint.
+
 ### On Netlify
 
 `netlify.toml` puts the review page online. Netlify does not run Python for visitors, so `scripts/build_site.py` writes every result as plain files, and one small function keeps the decisions.

@@ -155,6 +155,7 @@ function questionView(q, open) {
     h("p", { class: "lead" },
       own?.check ? `${own.check}.` : single ? "Is this word Tamil or foreign?" : "Which word is this, and is it Tamil or foreign?",
       waits),
+    q.hint && h("p", { class: "none" }, `${q.hint}.`),
     !single && h("p", { class: "warning" },
       "Your answer applies to every word below. If this part is not the same word in all of them, open those words and decide them one by one."),
     h("div", { class: "evidence" },

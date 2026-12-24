@@ -57,7 +57,7 @@ async function lookUp(word) {
       (await find("words", stem)).senses.filter((s) => s.verb === verb || s.id.startsWith("word:"))));
     return { word, label: result.label, senses: senses.flat(), note: "ending removed" };
   }
-  const evidence = result.label === "foreign" ? [{ source: "Spelling", entry: word, says: "Grantha letter", url: "" }] : [];
+  const evidence = result.label === "foreign" ? [{ source: "Spelling", entry: word, says: /[ஜஶஷஸஹ]|க்ஷ/.test(word) ? "Grantha letter" : `no Tamil word begins with ${word.match(/^.[\u0bbe-\u0bcd\u0bd7]?/)[0]}`, url: "" }] : [];
   const decision = { label: result.label, language: "", parts: [], evidence, check: "" };
   return { word, label: result.label, senses: [{ id: `word:${word}`, headword: word, gloss: "", decision }], note: "in none of the dictionaries" };
 }

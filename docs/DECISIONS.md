@@ -267,3 +267,17 @@ The owner asked for a text area that shows the loanwords of a pasted paragraph. 
 - Online the browser removes endings itself, in `netlify/words.js`. The lists and patterns are exported from `endings.py` at build time; the control flow and the rule for several meanings (D-21) are written again there, and `test_site.py` checks that both give the same. The pasted text is not sent anywhere.
 - Compared with the engine without ThamizhiMorph: the same label for 8,000 of 8,000 listed words and 979 of 1,000 words of running text. The other 21 are unlisted compounds, which the browser does not split and shows as unclear.
 - "Unclear" is marked too, because a word that no source settles is not shown to be Tamil.
+
+## D-25 Letters no Tamil word begins with, and Sanskrit prefixes (2026-12-24)
+
+The owner's rule: a word that begins with a letter no Tamil word begins with is a loan. The letters are ட, ர, ல, ய (except யா-, and endings such as யின் and யை) and வோ.
+
+- It comes last. DEDR, the Lexicon and Wiktionary decide first, because spoken Tamil drops a vowel: ரெண்டு is இரண்டு, ரொம்ப is நிரம்ப. All 41,121 Tamil labels stayed.
+- Left unclear: sounds (டமாரெனல்), calls of one letter (லே), a word that a Tamil one with இ, உ or அ stands beside (ரக்கை, இறக்கை), and unlisted forms of one or two letters, mostly endings after Latin letters ("BBCயும்").
+- வு, வூ and வொ are not used, because spoken Tamil has them: வுடு is விடு.
+- The label says foreign without a language. Telugu and Kannada have words with these letters, so "foreign" can also mean a Dravidian neighbour here.
+- ழ, ள, ற, ன, ண and ங begin no loans in the Lexicon either, only the letters' own names. ச, சை and சௌ, which old Tamil avoids too, begin many Tamil words today.
+
+**Prefixes are a hint, not a label.** The owner proposed உப, பிர, அபி, அவ and சௌ. The review page shows a hint for the prefixes where at least 98% of the settled words are foreign or hybrid: உப, அபி, பிரதி, நிர், நிஷ், துஷ், அப, சக, சத், மகா, ஏக, தேவ, யோ, வியா, லோ. பிர (பிரண்டை), அவ (அவரை) and சௌ (சௌடு) have too many Tamil words.
+
+Of the unclear entries, 117 became foreign and 5 hybrid. Totals: 41,121 Tamil, 38,727 foreign, 11,706 hybrid, 24,703 unclear.

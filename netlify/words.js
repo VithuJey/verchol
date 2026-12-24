@@ -178,7 +178,17 @@ export function reader(index) {
     return { label, language: shown.language ?? "", source: shown.source ?? "", stems };
   };
 
-  return (word) => {
+  const first = new RegExp(`^(?:${rules.first})`);
+  const sound = new RegExp(rules.sound);
+  const signs = new RegExp(rules.sign, "g");
+  /** As OriginEngine._starts_foreign. */
+  const startsForeign = (word) => {
+    if (!first.test(word) || sound.test(word) || word.replace(signs, "").length < 3) return false;
+    return !["இ", "உ", "அ"].flatMap((v) => [v + word, v + word.replace(/^ர/, "ற")]).map(decide)
+      .some((r) => r.stems.length && ["tamil", "other_dravidian", "by_meaning"].includes(r.label));
+  };
+
+  const decide = (word) => {
     const own = words.get(word);
     if (own) return result(groups(own), own.rest[0] === "1", [[word, null]]);
     for (const list of [romans, wiktionary]) {
@@ -188,7 +198,8 @@ export function reader(index) {
       const all = stems.flatMap(([w, verb]) => groups(words.get(w)).filter((g) => isVerb(g) === verb));
       if (all.length) return result(all, all[0].mainUnclear, stems);
     }
-    if (grantha.test(word)) return { label: "foreign", language: "", source: "Spelling", stems: [] };
+    if (grantha.test(word) || startsForeign(word)) return { label: "foreign", language: "", source: "Spelling", stems: [] };
     return { label: "unclear", language: "", source: "", stems: [] };
   };
+  return decide;
 }

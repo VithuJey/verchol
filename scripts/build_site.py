@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engine"))
 
 from verchol import endings, translit  # noqa: E402
-from verchol.origin import GRANTHA, Decision, Label, OriginEngine, Sense, bare_stem  # noqa: E402
+from verchol.origin import FIRST, GRANTHA, SIGN, SOUND, Decision, Label, OriginEngine, Sense, bare_stem  # noqa: E402
 from verchol.reviews import ReviewLog  # noqa: E402
 from verchol.sorkuvai import EtymologicalDictionary  # noqa: E402
 
@@ -76,6 +76,7 @@ def rules() -> dict[str, Any]:
         "irregular": endings._IRREGULAR, "min_stem": endings.MIN_STEM, "vowel": endings.VOWEL,
         "strong": endings._STRONG.pattern, "weak": endings._WEAK.pattern,
         "after_past": endings._AFTER_PAST.pattern, "helpers": endings._HELPERS.pattern, "grantha": GRANTHA.pattern,
+        "first": FIRST.pattern, "sound": SOUND.pattern, "sign": SIGN,
     }
 
 
@@ -154,7 +155,7 @@ def build(engine: OriginEngine, etymology: EtymologicalDictionary, out: Path) ->
         q = engine.question(key)
         word = bare_stem(q.form)
         known = etymology.known(word)
-        return {"id": key, "form": q.form, "word": word, "words": q.words,
+        return {"id": key, "form": q.form, "word": word, "words": q.words, "hint": q.hint,
                 "waiting": [short(s) for s in q.waiting], "lexicon": [sense(s) for s in q.lexicon],
                 "dedr": [asdict(e) for e in q.dedr], "wiktionary": [asdict(e) for e in q.wiktionary],
                 "etymology": None if known is None else [asdict(e) for e in known]}

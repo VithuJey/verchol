@@ -52,6 +52,12 @@ class Label(str, Enum):
 
 DRAVIDIAN_LANGUAGES = {"Telugu", "Kannada", "Old Kannada", "Malayalam", "Tulu", "Kurukh", "Coorgee", "Gondi"}
 GRANTHA = re.compile("[ஜஶஷஸஹ]|க்ஷ")
+# No Tamil word begins with these (D-25); யா- is allowed.
+FIRST = re.compile("[டரல]|ய(?![ாிீெேைொ்])|வோ")
+SOUND = re.compile("ென(?:ல்|்று|்ற|வே)?$")  # imitates a sound: டமாரெனல்
+SIGN = "[\u0bbe-\u0bcd\u0bd7]"
+# At least 98% of the settled words with these are foreign or hybrid (D-25). A hint for the owner, not a rule.
+PREFIXES = tuple("உப அபி பிரதி நிர் நிஷ் துஷ் அப சக சத் மகா ஏக தேவ யோ வியா லோ".split())
 TWO_ORIGINS = "DEDR lists a later meaning, the Lexicon calls the main one a loan"
 GRANTHA_TAMIL = "It has a Grantha letter, but the sources lead to Tamil or Dravidian words"
 SETTLED = {Label.TAMIL, Label.DRAVIDIAN, Label.FOREIGN, Label.HYBRID}
@@ -111,6 +117,7 @@ class Question:
     lexicon: tuple[Sense, ...]
     dedr: tuple[Evidence, ...]
     wiktionary: tuple[Evidence, ...] = ()
+    hint: str = ""  # what the beginning of the word suggests
 
 
 @dataclass
@@ -234,6 +241,7 @@ class OriginEngine:
         self._draft: dict[int, Decision] = {}  # of a circle being settled
         self._asked: set[int] | None = None  # entries needed by the one being tried
         self._waits: dict[str, list[int]] | None = None
+        self._prefixes: dict[str, list[int]] | None = None
         self._used_by: dict[str | int, set[int]] = defaultdict(set)  # what to redo after a review
         for review in reviews:
             self.review(review)
@@ -260,7 +268,7 @@ class OriginEngine:
             self.reviews.pop(review["id"], None)
         else:
             self.reviews[review["id"]] = review
-        self._waits = None
+        self._waits = self._prefixes = None
         stale: list[str | int] = [self.by_id.get(review["id"], review["id"])]
         while stale:
             key = stale.pop()
@@ -382,7 +390,27 @@ class OriginEngine:
             key, form, len(waiting), tuple(self._sense(i) for i in waiting[:50]), tuple(self._sense(i) for i in found),
             tuple(self._cite_dedr(n, f) for n, f, _ in self.dedr_meaning.get(dedr_key(roman), [])),
             tuple(self._cite_wiktionary(r, gloss=True) for w in sorted(words)
-                  for r in self.wiktionary.by_word.get(w, ()) if r.get("etymology")))
+                  for r in self.wiktionary.by_word.get(w, ()) if r.get("etymology")),
+            self._hint(self.entries[found[0]].stem) if kind == "mtl" else "")
+
+    def _hint(self, stem: str) -> str:
+        """How the other words with the same Sanskrit prefix turned out (D-25)."""
+        prefix = next((p for p in PREFIXES if self._begins(stem, p)), None)
+        if not prefix:
+            return ""
+        if self._prefixes is None:
+            self._prefixes = {p: [0, 0] for p in PREFIXES}
+            for i, e in enumerate(self.entries):
+                for p in PREFIXES:
+                    if self._begins(e.stem, p) and (label := self._decide(i).label) != Label.UNCLEAR:
+                        self._prefixes[p][label in (Label.TAMIL, Label.DRAVIDIAN)] += 1
+        loans, native = self._prefixes[prefix]
+        return f"Other words that begin with {prefix}: {loans} foreign or hybrid, {native} Tamil or Dravidian"
+
+    @staticmethod
+    def _begins(stem: str, prefix: str) -> bool:
+        """In whole letters: உப does not begin உப்பு."""
+        return stem.startswith(prefix) and len(stem) > len(prefix) and not re.match(SIGN, stem[len(prefix):])
 
     def unsettled(self) -> int:
         return sum(self._decide(i).label not in SETTLED for i in range(len(self.entries)))
@@ -532,6 +560,8 @@ class OriginEngine:
         if (d is None or d.label == Label.UNCLEAR) and not (d and d.parts) and GRANTHA.search(e.stem) and not (
                 d and self._asked_for_grantha(d)):
             d = self._grantha(e.stem)
+        if d is None or d.label == Label.UNCLEAR and not d.parts and not d.evidence and d.waits_for <= {e.id}:
+            d = self._first_letter(e) or d
         d = d or Decision(Label.UNCLEAR, waits_for=frozenset({e.id}))
         if d.label == Label.TAMIL and GRANTHA.search(e.stem) and not any(
                 x.source == REVIEW and GRANTHA.search(x.entry) for x in d.evidence):
@@ -540,6 +570,26 @@ class OriginEngine:
         if other_meaning and d.label in (Label.FOREIGN, Label.HYBRID):
             d = Decision(d.label, d.evidence, d.language, d.parts, d.waits_for, other_meaning)
         return d
+
+    def _first_letter(self, e: _Entry) -> Decision | None:
+        """The last resort: no Tamil word begins like this (D-25)."""
+        if not FIRST.match(e.stem) or SOUND.search(e.stem) or len(re.sub(SIGN, "", e.stem)) < 2 or re.match(
+                r"\(?Onom|(?:Loc\. )?Expr\.", e.r.get("gloss", "")):
+            return None
+        native = (Label.TAMIL, Label.DRAVIDIAN)
+        if any(self._look(j).label in native for w in self._longer(e.stem) for j in self.by_stem.get(w, ())):
+            return None  # may be short for a Tamil word, as ரக்கை for இறக்கை
+        return self._foreign_start(e.stem)
+
+    @staticmethod
+    def _longer(form: str) -> list[str]:
+        """With the vowel that Tamil puts before such a letter: ரண்டு -> இரண்டு, ரக்கை -> இறக்கை."""
+        return [v + w for v in "இஉஅ" for w in dict.fromkeys((form, re.sub("^ர", "ற", form)))]
+
+    @staticmethod
+    def _foreign_start(form: str) -> Decision:
+        first = re.match(f".{SIGN}?", form)[0]
+        return Decision(Label.FOREIGN, (Evidence("Spelling", form, f"no Tamil word begins with {first}"),))
 
     def _asked_for_grantha(self, d: Decision) -> bool:
         """It only waits for Grantha words that are on the owner's list (D-22)."""
@@ -790,9 +840,20 @@ class OriginEngine:
         if len(labels) == 1 and labels <= SETTLED:
             return WordResult(word, splits[0].label, (Sense(f"word:{word}", word, "", splits[0]),),
                               "not listed: split into listed words")
-        d = self._grantha(word) if GRANTHA.search(word) else Decision(
-            Label.UNCLEAR, waits_for=frozenset({f"word:{word}"}))
+        if GRANTHA.search(word):
+            d = self._grantha(word)
+        elif self._starts_foreign(word):
+            d = self._foreign_start(word)
+        else:
+            d = Decision(Label.UNCLEAR, waits_for=frozenset({f"word:{word}"}))
         return WordResult(word, d.label, (Sense(f"word:{word}", word, "", d),), "in none of the dictionaries")
+
+    def _starts_foreign(self, word: str) -> bool:
+        """Not for two letters or fewer: those are mostly endings written apart, as in "BBCயும்"."""
+        if not FIRST.match(word) or SOUND.search(word) or len(re.sub(SIGN, "", word)) < 3:
+            return False
+        longer = (r for w in self._longer(word) if (r := self.decide(w)).senses[0].id in self.by_id)
+        return not any(r.label in (Label.TAMIL, Label.DRAVIDIAN, Label.BY_MEANING) for r in longer)
 
     def _by_wiktionary(self, word: str) -> WordResult | None:
         """A word only Wiktionary lists, mostly a recent loan, with or without endings."""
