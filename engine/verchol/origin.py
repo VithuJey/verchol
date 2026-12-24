@@ -518,7 +518,8 @@ class OriginEngine:
             meaning = frozenset().union(*(t.meaning for t in targets))
         plain = e.r.get("gloss", "").lower().split(",")[0]  # "plant" is too common a word to be compared otherwise
         same = [x for x in self.school.get(e.stem, ()) if view(x.origin) and (
-            _meaning(x.meaning) & meaning or plain and x.meaning.lower().split(",")[0] == plain)]
+            _meaning(x.meaning) & e.first or 2 * len(_meaning(x.meaning) & meaning) >= len(_meaning(x.meaning)) > 0
+            or plain and x.meaning.lower().split(",")[0] == plain)]
         same = [x for x in same if _meaning(x.meaning) & e.first] or same  # the main meaning, if it is there
         if any(view(x.origin) == "loan" for x in same):
             return []

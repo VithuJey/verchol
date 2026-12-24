@@ -332,11 +332,13 @@ The owner asked to see every source with its own argument, for words such as ப
 The owner asked for a label "Contested" for words such as படம், with all sources and their arguments. They first chose to require a second source, then: "I think we can take paavanar school proof as enough for contested type". So:
 
 - **A loan is contested if the Tamil Etymological Dictionary derives the same meaning from Tamil**, "lent to Sanskrit" included. This replaces "it still changes no label" in D-19 and D-27.
+- The same meaning: a word in common with the Lexicon's first meaning, or at least half of the words with a later one. "Mother's breast milk" is not அமுதம் "ambrosia".
 - Not enough: no printed derivation (மேகம் "cloud"); only naming the parts ("குரு + நாடி"); starting from a loan that the school does not derive from Tamil itself; or the dictionary calling it a loan in that meaning.
 - The box has two sides, "Foreign" and "Tamil", each with its sources. Wiktionary stands on the side it takes. It counts for Tamil only if it names Proto-Dravidian or a word that is no loan itself, not for அனுபவி from அனுபவம்.
 - A spelling is contested if its **main** meaning is; otherwise D-21 decides. A word that only refers to another ("see") follows it.
 - **The owner's review wins.** Compounds, the queue and the counts of D-17 still rest on the label before this one, so மழைக்காலம் and the like do not change.
 - Words that DEDR gives as Dravidian stay Tamil, also where the Lexicon says Sanskrit: DEDR comes first (D-17).
+- Of 2,530 words with a kept answer, 377 are contested. Asked were words that common texts or Wiktionary have.
 - Online, a word whose answer is not in `data/sorkuvai/` is marked foreign until someone clicks it. Its site is then asked, and the word turns contested on that page. `contest()` in `page/sorkuvai.js` does this; it is a little stricter than `OriginEngine._contest`.
 
 ## D-30 "The same" in DEDR (2026-12-24)

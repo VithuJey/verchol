@@ -132,6 +132,7 @@ def test_what_does_not_make_a_loan_contested(tmp_path):
 
     assert label("") == label("Skt. paṭa → த. படம்") == Label.FOREIGN
     assert label("பட்டம் → படம்", meaning="instep") == Label.FOREIGN
+    assert label("பட்டம் → படம்", meaning="picture of a mother, milk") == Label.FOREIGN  # shares one word of a later meaning
     assert label("படை + அம்") == Label.FOREIGN  # only names the parts
     loan = rec("கடம்", "Pot", "Sanskrit", "x")
     assert label("கடம் → படம்", loan) == Label.FOREIGN
