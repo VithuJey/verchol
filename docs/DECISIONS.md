@@ -202,3 +202,18 @@ Labels for the same 1,000 words: 374 Tamil, 102 foreign, 15 hybrid, 2 other, 507
 The Government of Tamil Nadu's செந்தமிழ்ச் சொற்பிறப்பியல் பேரகரமுதலி answers through https://sorkuvai.tn.gov.in, which has a daily search limit. The review page asks for one word at a time, when the reviewer presses the button, and keeps the answer in `data/sorkuvai/sorkuvai.jsonl`.
 
 It gives origins for many roots the other two leave open. But it also derives from Tamil roots words that the Lexicon calls loans: மூலம் from முல், மணி "gem" from முல், பூசை "worship" from பூசு. Letting it decide would turn many loans into Tamil words, so it changes no label. **Open, for the owner:** its rank among the sources.
+
+## D-20 English Wiktionary as a further source (checked 2026-12-24, not built)
+
+Checked with the extract at https://kaikki.org/dictionary/Tamil/ (13,878 entries, about 3,280 with a marked origin: inherited or borrowed). Unlike the Tamil Etymological Dictionary it does not lean to either side: where it and this pipeline both settle a spelling (about 1,600), they agree on about 97%.
+
+- Of the 1,000 test words in D-18, it would settle 37 of the 507 unclear ones.
+- It has about 370 marked loans that neither dictionary lists, mostly recent ones.
+- Where it contradicts DEDR (தயிர், நுகம், கூலி), D-16 already says DEDR wins.
+
+**Open, for the owner:** whether it becomes the third source, after DEDR and the Lexicon.
+
+**Two gaps in the D-17 rules that it showed, unchanged for the owner to decide**
+
+1. Rule 2 (cognates in brackets mean Tamil) comes before the Grantha letter. So பொக்கிஷம், with cognates only in other Dravidian languages, is called Tamil; Wiktionary has it from Urdu. 45 entries with a Grantha letter are called Tamil in all, ஜல்லிக்கட்டு and ஜவுளி among them.
+2. An unstarred word up to page 506 counts as Tamil, but the editors missed some loans: அலவாங்கு is from Portuguese *alavanca* in Wiktionary.
