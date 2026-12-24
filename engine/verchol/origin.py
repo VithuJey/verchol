@@ -36,6 +36,7 @@ from .wiktionary import Wiktionary
 from .wiktionary import origin as wiktionary_origin
 
 LEXICON = "Madras Tamil Lexicon"
+REVIEW = "Owner's review"
 LAST_STARRED_PAGE = 506  # Lexicon, plan of the work, I.3
 
 
@@ -52,6 +53,7 @@ class Label(str, Enum):
 DRAVIDIAN_LANGUAGES = {"Telugu", "Kannada", "Old Kannada", "Malayalam", "Tulu", "Kurukh", "Coorgee", "Gondi"}
 GRANTHA = re.compile("[ஜஶஷஸஹ]|க்ஷ")
 TWO_ORIGINS = "DEDR lists a later meaning, the Lexicon calls the main one a loan"
+GRANTHA_TAMIL = "It has a Grantha letter, but the sources lead to Tamil or Dravidian words"
 SETTLED = {Label.TAMIL, Label.DRAVIDIAN, Label.FOREIGN, Label.HYBRID}
 
 
@@ -267,7 +269,7 @@ class OriginEngine:
         if not (r := self.reviews.get(key)):
             return None
         says = f"{r['reason']} ({r['reviewer']}, {r['date']})"
-        return Decision(Label(r["label"]), (Evidence("Owner's review", name, says),), r.get("language", ""))
+        return Decision(Label(r["label"]), (Evidence(REVIEW, name, says),), r.get("language", ""))
 
     def known(self, key: str) -> bool:
         """Whether a review of this id can have an effect."""
@@ -346,6 +348,10 @@ class OriginEngine:
                 if len(examples[key]) < 5 and key != e.id:
                     examples[key].append(e.r["headword"])
         return [(k, n, tuple(examples[k])) for k, n in sorted(count.items(), key=lambda x: (-x[1], x[0]))]
+
+    def grantha(self) -> list[tuple[str, int, tuple[str, ...]]]:
+        """The part of the queue with a Grantha letter that the sources call Tamil (D-22)."""
+        return [x for x in self.queue() if x[0] in self.by_id and self.decide_entry(x[0]).check == GRANTHA_TAMIL]
 
     def question(self, key: str) -> Question:
         """Everything needed to answer one item of the queue."""
@@ -506,19 +512,30 @@ class OriginEngine:
         if by_dedr:
             return by_dedr
         d = self._printed(e, i) or self._reference(e, i)
-        if d is None and "cognates" in e.r and "origin" not in e.r and not e.r.get("non_tamil"):
-            names = ", ".join(f"{c['language']} {c['form']}" for c in e.r["cognates"][:3])
+        cognates = [c for c in e.r.get("cognates", ()) if c["language"] in DRAVIDIAN_LANGUAGES]
+        if d is None and cognates and "origin" not in e.r and not e.r.get("non_tamil"):
+            names = ", ".join(f"{c['language']} {c['form']}" for c in cognates[:3])
             d = Decision(Label.TAMIL, (self._cite(e, f"Dravidian cognates: {names}"),))
         if d is None or d.label == Label.UNCLEAR:
             d = self._asterisk(e, d) or d
         if d is None or (d.label in (Label.UNCLEAR, Label.FOREIGN_OR_HYBRID) and not d.parts):
             d = self._wiktionary(e, d) or d
-        if (d is None or d.label == Label.UNCLEAR) and not (d and d.parts) and GRANTHA.search(e.stem):
+        if (d is None or d.label == Label.UNCLEAR) and not (d and d.parts) and GRANTHA.search(e.stem) and not (
+                d and self._asked_for_grantha(d)):
             d = self._grantha(e.stem)
         d = d or Decision(Label.UNCLEAR, waits_for=frozenset({e.id}))
+        if d.label == Label.TAMIL and GRANTHA.search(e.stem) and not any(
+                x.source == REVIEW and GRANTHA.search(x.entry) for x in d.evidence):
+            # Asked by the owner (D-22). Once they settle ஜல்லி¹, words built on it follow.
+            return Decision(Label.UNCLEAR, d.evidence, d.language, d.parts, frozenset({e.id}), GRANTHA_TAMIL)
         if other_meaning and d.label in (Label.FOREIGN, Label.HYBRID):
             d = Decision(d.label, d.evidence, d.language, d.parts, d.waits_for, other_meaning)
         return d
+
+    def _asked_for_grantha(self, d: Decision) -> bool:
+        """It only waits for Grantha words that are on the owner's list (D-22)."""
+        return bool(d.waits_for) and all(
+            k in self.by_id and self._look(self.by_id[k]).check == GRANTHA_TAMIL for k in d.waits_for)
 
     def _dedr(self, e: _Entry) -> tuple[Decision | None, str]:
         hits = self.dedr_meaning.get(dedr_key(translit(e.stem)), [])

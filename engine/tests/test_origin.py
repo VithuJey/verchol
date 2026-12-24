@@ -83,6 +83,10 @@ def test_compound_parts_are_combined(second, label):
     assert d.label == label
 
 
+def test_an_urdu_word_in_the_brackets_is_no_dravidian_cognate():
+    assert engine([rec("அகம்", "X", cognates=[{"language": "Urdu", "form": "x"}])]).decide("அகம்").label == Label.UNCLEAR
+
+
 def test_doubtful_origin_settles_nothing():
     assert engine([rec("அகம்", "House", "Sanskrit", "x", certainty="doubtful")]).decide("அகம்").label == Label.UNCLEAR
 
@@ -111,6 +115,18 @@ def test_unprinted_part_may_be_a_verb():
                rec("மருந்து²", "Tunnel", "Sanskrit", "x")]
     d = engine(records, [tamil("eli", "rat")]).decide("எலிமருந்து").senses[0].decision
     assert (d.label, d.waits_for) == (Label.UNCLEAR, {"part:maruntu"})
+
+
+def test_grantha_word_the_sources_call_tamil_is_asked_once():
+    cognates = [{"language": "Kannada", "form": "x"}]
+    e = engine([rec("ஜல்லி", "Stones", cognates=cognates), rec("ஜல்லியடி", "X", "Tamil", "ஜல்லி"), rec("கல்", "Stone", cognates=cognates),
+                rec("ஜல்லீ", "See", see="ஜல்லி")])
+    assert {e.decide(w).label for w in ("ஜல்லி", "ஜல்லியடி", "ஜல்லீ")} == {Label.UNCLEAR}
+    assert e.decide("கல்").label == Label.TAMIL
+    (key, words, _), = e.grantha()
+    assert (words, len(e.queue())) == (3, 1)
+    e.review({"id": key, "label": "tamil", "reason": "x", "reviewer": "V", "date": "2026-12-24"})
+    assert (e.decide("ஜல்லியடி").label, e.decide("ஜல்லீ").label, e.grantha()) == (Label.TAMIL, Label.TAMIL, [])
 
 
 def test_loop_ends():

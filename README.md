@@ -80,7 +80,7 @@ Add `--literal` to any command to apply tie-breaker TB-01 exactly as the brief s
 
 ## Review page
 
-Lists the unclear roots, most used first, with what the dictionaries say. A button also asks the Tamil Etymological Dictionary (sorkuvai.tn.gov.in), which is shown but never decides ([D-19](docs/DECISIONS.md)). One click, or keys 1 to 4, settles a root and every word that waits for it. It also lists where the two dictionaries disagree, and looks up single words.
+Lists the unclear roots, most used first, with what the dictionaries say. A button also asks the Tamil Etymological Dictionary (sorkuvai.tn.gov.in), which is shown but never decides ([D-19](docs/DECISIONS.md)). One click, or keys 1 to 4, settles a root and every word that waits for it. It also lists words with a Grantha letter that the sources call Tamil, and where the two dictionaries disagree, and looks up single words.
 
 ```bash
 verchol serve             # then open http://127.0.0.1:8000; the first list takes up to 20 seconds

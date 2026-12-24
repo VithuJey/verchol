@@ -236,5 +236,17 @@ Which meaning a text uses is not worked out. The extension marks such words in a
 
 **Open, for the owner**
 
-1. A word with a Grantha letter that the Lexicon gives only Dravidian cognates for is called Tamil: பொக்கிஷம், from Urdu in Wiktionary, but also ஜல்லிக்கட்டு. 45 entries.
-2. An unstarred word up to page 506 counts as Tamil, but the editors missed some loans: அலவாங்கு is from Portuguese *alavanca* in Wiktionary.
+1. An unstarred word up to page 506 counts as Tamil, but the editors missed some loans: அலவாங்கு is from Portuguese *alavanca* in Wiktionary.
+
+## D-22 Grantha words that the sources call Tamil go to the owner (2026-12-24)
+
+45 Lexicon entries have a Grantha letter, yet the sources lead to Tamil. The owner asked to review them. 44 of them are `unclear` until then, with the evidence shown, on their own page of the review tool (`#grantha`, `GET /origin/grantha`). 31 questions settle all 44, because a compound follows its root: ஜல்லிக்கட்டு follows ஜல்லி.
+
+What they rest on differs, so one rule for all would be wrong:
+
+- a DEDR word, usually the same word written without the Grantha letter: ஜாடை is சாடை (DEDR 2442), ஜாண் is சாண் (DEDR 2444);
+- only related words in other Dravidian languages, printed in the Lexicon: பொக்கிஷம், பஜ்ஜி.
+
+Five more words built on these wait with them, among them பொக்கசம் and முக்காரம்³. The totals in D-21 change to 41,121 Tamil, 38,610 foreign, 11,701 hybrid and 24,825 unclear.
+
+**Corrected:** the 45th, ஒர்லோஸ்கட்டை "clock", was Tamil only through a mistake. The Lexicon's brackets there hold French and Portuguese words, which were counted as Dravidian cognates. Only Dravidian languages count now, so it is foreign by its Grantha letter. குசை³ and பில்லடை, each resting on an Urdu word alone, became unclear.

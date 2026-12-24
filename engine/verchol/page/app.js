@@ -188,7 +188,7 @@ function review(path, empty) {
     const top = queue.scrollTop;
     queue.replaceChildren(
       h("p", { class: "queue-total" }, `${number(list.total)} to decide.`,
-        list.unsettled !== undefined && ` ${number(list.unsettled)} words wait for them.`),
+        path === "origin/queue" && ` ${number(list.unsettled)} words wait for them.`),
       h("ol", {}, list.items.map((x) => h("li", {},
         h("button", { "aria-current": x.id === id && "true", onclick: () => open(x.id) },
           h("span", { class: "queue-form", lang: "ta" }, x.form),
@@ -306,6 +306,7 @@ function lookUp() {
 
 const PAGES = {
   "#roots": () => review("origin/queue", "Nothing is waiting for you."),
+  "#grantha": () => review("origin/grantha", "No word with a Grantha letter is waiting for you."),
   "#disagreements": () => review("origin/checks", "The dictionaries have no open disagreements."),
   "#word": lookUp,
 };

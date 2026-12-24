@@ -213,12 +213,21 @@ def _plain(x: Any) -> Any:
 
 @app.get("/origin/queue")
 def origin_queue(limit: int = 50, offset: int = 0, origin=Depends(get_origin)):
-    items = origin[0].queue()
+    return _items(origin[0], origin[0].queue(), limit, offset)
+
+
+@app.get("/origin/grantha")
+def origin_grantha(limit: int = 50, offset: int = 0, origin=Depends(get_origin)):
+    """The part of the queue with a Grantha letter that the sources call Tamil (D-22)."""
+    return _items(origin[0], origin[0].grantha(), limit, offset)
+
+
+def _items(engine: OriginEngine, items: list, limit: int, offset: int) -> dict[str, Any]:
     out = []
     for key, words, examples in items[max(offset, 0) :][: max(limit, 0)]:
-        form, gloss = origin[0].name(key)
+        form, gloss = engine.name(key)
         out.append({"id": key, "form": form, "gloss": gloss, "words": words, "examples": list(examples)})
-    return {"total": len(items), "unsettled": origin[0].unsettled(), "items": out}
+    return {"total": len(items), "unsettled": engine.unsettled(), "items": out}
 
 
 @app.get("/origin/question")
