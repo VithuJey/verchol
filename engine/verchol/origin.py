@@ -21,7 +21,7 @@ import shutil
 import unicodedata
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -33,6 +33,8 @@ from .mtl import MtlLexicon
 from .translit import translit
 from .wiktionary import SOURCE as WIKTIONARY
 from .wiktionary import Wiktionary
+from .sorkuvai import SOURCE as SCHOOL
+from .sorkuvai import Entry, EtymologicalDictionary, start, view
 from .wiktionary import origin as wiktionary_origin
 
 LEXICON = "Madras Tamil Lexicon"
@@ -46,6 +48,7 @@ class Label(str, Enum):
     FOREIGN = "foreign"
     HYBRID = "hybrid"  # a foreign part and a Tamil (or Dravidian) one
     FOREIGN_OR_HYBRID = "foreign_or_hybrid"  # only the asterisk says so
+    CONTESTED = "contested"  # a loan that Pavanar's school has from Tamil (D-29); compounds do not use it
     BY_MEANING = "by_meaning"  # of a spelling only: its meanings have different origins
     UNCLEAR = "unclear"
 
@@ -60,6 +63,7 @@ SIGN = "[\u0bbe-\u0bcd\u0bd7]"
 PREFIXES = tuple("உப அபி பிரதி நிர் நிஷ் துஷ் அப சக சத் மகா ஏக தேவ யோ வியா லோ".split())
 TWO_ORIGINS = "DEDR lists a later meaning, the Lexicon calls the main one a loan"
 GRANTHA_TAMIL = "It has a Grantha letter, but the sources lead to Tamil or Dravidian words"
+NAMES_OTHERS = re.compile("Sanskrit|Pali|Prakrit|Hindi|Urdu|Marathi|Persian|Arabic|Portuguese|Dutch|French|English|Telugu|Kannada")
 SETTLED = {Label.TAMIL, Label.DRAVIDIAN, Label.FOREIGN, Label.HYBRID}
 
 
@@ -96,7 +100,8 @@ class Sense:
     headword: str
     gloss: str
     decision: Decision
-    also: tuple[Evidence, ...] = ()  # what another source says that did not decide
+    also: tuple[Evidence, ...] = ()  # what other sources say that did not decide; of a contested one, those for Tamil
+    other: tuple[Evidence, ...] = ()  # of a contested one, those that take no side
 
 
 @dataclass(frozen=True)
@@ -204,7 +209,9 @@ def _meaning(*texts: str) -> frozenset[str]:
 
 class OriginEngine:
     def __init__(self, mtl: MtlLexicon, dedr: DedrLexicon, morph: ThamizhiMorph | None = None,
-                 reviews: Iterable[dict[str, Any]] = (), wiktionary: Wiktionary | None = None):
+                 reviews: Iterable[dict[str, Any]] = (), wiktionary: Wiktionary | None = None,
+                 school: EtymologicalDictionary | None = None):
+        self.school = dict(school.all()) if school else {}
         self.dedr, self.morph, self.wiktionary = dedr, morph, wiktionary or Wiktionary([])
         self.entries: list[_Entry] = []
         self.by_id: dict[str, int] = {}
@@ -233,7 +240,7 @@ class OriginEngine:
         self.dedr_meaning: dict[str, list[tuple[str, dict[str, Any], frozenset[str]]]] = defaultdict(list)
         for n, e in dedr.entries.items():
             tamil = [f for f in e["forms"] if f["language"] == "Tamil" and not f.get("doubtful")]
-            group = _meaning(*(f.get("gloss", "") for f in tamil))
+            group = _meaning(*(f.get("gloss", "") for f in tamil)) or _meaning(*(f.get("gloss", "") for f in e["forms"]))
             for f in tamil:
                 own = _meaning(f.get("gloss", ""))
                 self.dedr_meaning[dedr_key(f["form"])].append((n, f, own or group))
@@ -249,11 +256,13 @@ class OriginEngine:
 
     @classmethod
     def load(cls, dedr: str | Path, mtl: str | Path, morph: str | Path | None = None,
-             reviews: Iterable[dict[str, Any]] = (), wiktionary: str | Path | None = None) -> OriginEngine:
+             reviews: Iterable[dict[str, Any]] = (), wiktionary: str | Path | None = None,
+             school: str | Path | None = None) -> OriginEngine:
         """``morph`` is used only where foma is installed."""
         use_morph = morph and shutil.which("flookup")
         return cls(MtlLexicon.load(mtl), DedrLexicon.load(dedr), ThamizhiMorph(morph) if use_morph else None, reviews,
-                   Wiktionary.load(wiktionary) if wiktionary else None)
+                   Wiktionary.load(wiktionary) if wiktionary else None,
+                   EtymologicalDictionary(school) if school else None)
 
     @staticmethod
     def _kind(e: _Entry) -> str:
@@ -321,7 +330,11 @@ class OriginEngine:
         if len(labels) > 1 and labels - {Label.FOREIGN_OR_HYBRID} in ({Label.FOREIGN}, {Label.HYBRID}):
             labels = {Label.FOREIGN_OR_HYBRID}
         notes = [note] if note else []
-        if len(labels) > 1:
+        if senses[main].decision.label == Label.CONTESTED:
+            label = Label.CONTESTED
+            if len(labels) > 1 or unclear:
+                notes.append("other meanings may have another origin")
+        elif len(labels) > 1:
             label = Label.BY_MEANING
         elif labels and senses[main] not in unclear:
             label = labels.pop()
@@ -434,8 +447,19 @@ class OriginEngine:
 
     # ---------- one entry ----------
 
+    def _dedr_gloss(self, n: str, f: dict[str, Any]) -> str:
+        """A meaning as printed. If it is "id." (the same) or missing, with that of the last form that
+        has one, else of the next (D-30)."""
+        gloss, forms = f.get("gloss", ""), self.dedr.entries[n]["forms"]
+        if not re.fullmatch(r"(?:id\.?)?", gloss):
+            return gloss
+        at = next((k for k, x in enumerate(forms) if x is f), 0)
+        told = next((x for x in (*reversed(forms[:at]), *forms[at:])
+                     if not re.match(r"id\b|$", x.get("gloss", ""))), None)
+        return f"{gloss and 'id. '}(as {told['language']} {told['form']}: {told['gloss']})" if told else gloss
+
     def _cite_dedr(self, n: str, f: dict[str, Any]) -> Evidence:
-        return Evidence("DEDR", n, f"{f['form']}: {f.get('gloss', '')}", self.dedr.entries[n].get("url", ""))
+        return Evidence("DEDR", n, f"{f['form']}: {self._dedr_gloss(n, f)}", self.dedr.entries[n].get("url", ""))
 
     @staticmethod
     def _cite_wiktionary(r: dict[str, Any], gloss: bool = False) -> Evidence:
@@ -445,8 +469,9 @@ class OriginEngine:
     def _sense(self, i: int) -> Sense:
         e = self.entries[i]
         d = self._decide(i)
+        d, also, other = self._contest(e, d) or (d, self._also(e, d), ())
         return Sense(e.id, e.r["headword"], e.r.get("gloss", "") or f"see {e.r['see']}" if "see" in e.r
-                     else e.r.get("gloss", ""), d, self._also(e, d))
+                     else e.r.get("gloss", ""), d, also, other)
 
     def _also(self, e: _Entry, d: Decision) -> tuple[Evidence, ...]:
         """What Wiktionary says of a loan where it did not decide (D-28). Any shared meaning will do, because
@@ -458,6 +483,66 @@ class OriginEngine:
                                    if r.get("etymology") and (r["pos"] == "verb") == e.verb
                                    and _meaning(r["gloss"]) & e.meaning))
 
+    def learn(self, word: str, entries: list[Entry]) -> None:
+        """Take in what the Etymological Dictionary's site has just answered."""
+        self.school[word] = entries
+
+    def _contest(self, e: _Entry, d: Decision) -> tuple[Decision, tuple[Evidence, ...], tuple[Evidence, ...]] | None:
+        """A loan that Pavanar's school derives from Tamil, in the same meaning (D-29): the decision with all
+        sources for a loan, the sources for Tamil, and those that take no side."""
+        if not (school := self._defended(e, d)):
+            return None
+        loan, tamil, other = [*d.evidence], [Evidence(
+            SCHOOL, x.headword, f"{x.meaning}: {x.origin}", "https://sorkuvai.tn.gov.in/") for x in school], []
+        for r in self.wiktionary.by_word.get(e.stem, ()):
+            if (r["pos"] == "verb") != e.verb or not (r.get("etymology") or r.get("origin")) \
+                    or not _meaning(r["gloss"], r.get("more", "")) & e.meaning:
+                continue
+            side = tamil if self._from_tamil(r) else loan if (o := wiktionary_origin(r)) and o[0] == "foreign" else other
+            if side is not loan or not any(x.source == WIKTIONARY for x in d.evidence):
+                side.append(self._cite_wiktionary(r, gloss=True))
+        return (replace(d, label=Label.CONTESTED, evidence=tuple(dict.fromkeys(loan))), tuple(dict.fromkeys(tamil)),
+                tuple(dict.fromkeys(other)))
+
+    def _defended(self, e: _Entry, d: Decision, seen: frozenset[str] = frozenset()) -> list[Entry]:
+        """The school's entries that call this loan Tamil. "சித்தாந்தம் → சித்தாந்தி" does so only if
+        the school also has சித்தாந்தம் from Tamil."""
+        if d.label != Label.FOREIGN or any(x.source == REVIEW for x in d.evidence):
+            return []
+        meaning = e.meaning
+        if "see" in e.r and not meaning:  # மனது has nothing printed but "see மனசு"
+            targets = [self.entries[i] for i in self._targets(e.r["see"])]
+            if not self.school.get(e.stem):
+                return [x for t in targets if t.stem not in seen
+                        for x in self._defended(t, self._decide(self.by_id[t.id]), seen | {e.stem})]
+            meaning = frozenset().union(*(t.meaning for t in targets))
+        plain = e.r.get("gloss", "").lower().split(",")[0]  # "plant" is too common a word to be compared otherwise
+        same = [x for x in self.school.get(e.stem, ()) if view(x.origin) and (
+            _meaning(x.meaning) & meaning or plain and x.meaning.lower().split(",")[0] == plain)]
+        same = [x for x in same if _meaning(x.meaning) & e.first] or same  # the main meaning, if it is there
+        if any(view(x.origin) == "loan" for x in same):
+            return []
+        return [x for x in same if self._stands(start(x.origin), seen | {e.stem})]
+
+    def _stands(self, word: str, seen: frozenset[str]) -> bool:
+        """Whether a derivation may start from this word: not from a loan, unless that one is defended too."""
+        if word in seen:  # printed under itself: "அதிகாரி → Skt. adhikārin"
+            return True
+        found = self.by_stem.get(word, ())
+        return not found or any(
+            (d := self._decide(i)).label not in (Label.FOREIGN, Label.HYBRID, Label.FOREIGN_OR_HYBRID)
+            or self._defended(self.entries[i], d, seen) for i in found)
+
+    def _from_tamil(self, r: dict[str, Any]) -> bool:
+        """Whether Wiktionary derives a word from Dravidian, or from Tamil words that are no loans themselves:
+        அனுபவி from அனுபவம் says nothing about the root."""
+        if (o := wiktionary_origin(r)) or r.get("doubtful"):
+            return bool(o) and o[0] == "tamil"
+        text = r.get("etymology", "")
+        words = re.findall("(?<![-\u0b80-\u0bff])[\u0b82-\u0bd7]+", text.partition(".")[0])
+        return bool(words) and text.startswith("From ") and not NAMES_OTHERS.search(text) and all(
+            {self._decide(i).label for i in self.by_stem.get(w, ())} - {Label.UNCLEAR} == {Label.TAMIL} for w in words)
+
     def _meanings(self, i: int) -> list[Sense]:
         """An entry whose meanings have two origins is shown as two: மணி "gem" is a loan in the
         Lexicon, "bell" is Dravidian in DEDR. Compounds built on it still wait for the owner."""
@@ -466,7 +551,8 @@ class OriginEngine:
             return [s]
         lexicon, dedr = s.decision.evidence
         language = self.entries[i].r["origin"][0].get("language", "")
-        return [Sense(s.id, s.headword, s.gloss, Decision(Label.FOREIGN, (lexicon,), language)),
+        loan = Decision(Label.FOREIGN, (lexicon,), language)
+        return [Sense(s.id, s.headword, s.gloss, *(self._contest(self.entries[i], loan) or (loan, s.also))),
                 Sense(s.id, s.headword, dedr.says.partition(": ")[2], Decision(
                     Label.FOREIGN if self.dedr.entries[dedr.entry].get("appendix") else Label.TAMIL, (dedr,)))]
 
@@ -622,12 +708,12 @@ class OriginEngine:
                     waits_for=frozenset({e.id}),
                     check=TWO_ORIGINS), ""
         if not same:
-            others = "; ".join(f"DEDR {n}: {f.get('gloss', 'no meaning given')}" for n, f, _ in hits[:3])
+            others = "; ".join(f"DEDR {n}: {self._dedr_gloss(n, f) or 'no meaning given'}" for n, f, _ in hits[:3])
             return None, f"DEDR has the spelling with another meaning: {others}" if hits else ""
         native = [(n, f) for n, f in same if not self.dedr.entries[n].get("appendix")]
         n, f = (native or same)[0]
         record = self.dedr.entries[n]
-        says = f"{f['form']}: {f.get('gloss', '')}"
+        says = f"{f['form']}: {self._dedr_gloss(n, f)}"
         if not native:
             says += " (appendix: Indo-Aryan or other non-Dravidian origin)"
         elif note := record.get("indo_aryan_note"):

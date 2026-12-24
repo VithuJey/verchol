@@ -56,7 +56,8 @@ def get_origin() -> Iterator[tuple[OriginEngine, ReviewLog]]:
             _origin = (OriginEngine.load(
                 env.get("VERCHOL_DEDR") or DATA / "dedr", env.get("VERCHOL_MTL") or DATA / "mtl",
                 env.get("VERCHOL_MORPH", DATA / "thamizhi-morph") or None, log.read(),
-                env.get("VERCHOL_WIKTIONARY") or DATA / "wiktionary"), log)
+                env.get("VERCHOL_WIKTIONARY") or DATA / "wiktionary",
+                env.get("VERCHOL_SORKUVAI") or DATA / "sorkuvai" / "sorkuvai.jsonl"), log)
         yield _origin
 
 
@@ -251,7 +252,10 @@ def origin_etymology(body: EtymologyIn, etymology=Depends(get_etymology)):
     """Ask the Etymological Dictionary's site, once for each word (D-19)."""
     with _etymology_lock:
         try:
-            return [asdict(e) for e in etymology.look_up(body.word)]
+            entries = etymology.look_up(body.word)
+            if _origin:  # the answer can make a loan contested (D-29)
+                _origin[0].learn(body.word, entries)
+            return [asdict(e) for e in entries]
         except Unavailable as e:
             raise HTTPException(503, str(e))
 
@@ -292,6 +296,7 @@ def origin_words(body: WordsIn, origin=Depends(get_origin)):
             "label": r.label.value, "headword": first.headword, "gloss": first.gloss, "note": r.note,
             "language": first.decision.language, "parts": _plain([asdict(p) for p in first.decision.parts]),
             "evidence": _plain([asdict(e) for e in first.decision.evidence]),
+            "tamil": _plain([asdict(e) for e in first.also]) if r.label == Label.CONTESTED else [],
             "meanings": [{"headword": s.headword, "gloss": s.gloss, "label": s.decision.label.value,
                           "language": s.decision.language, "source": s.decision.evidence[0].source if s.decision.evidence else ""}
                          for s in r.senses] if r.label == Label.BY_MEANING else []}

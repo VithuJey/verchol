@@ -1,7 +1,7 @@
 // On the website there is no engine: app.js asks this file, which reads the results that
 // scripts/build_site.py wrote and keeps decisions through netlify/functions/reviews.mjs.
 
-import { parse } from "./sorkuvai.js";
+import { contest, parse, stem } from "./sorkuvai.js";
 import { reader } from "./words.js";
 
 const PASSPHRASE = "verchol-passphrase";
@@ -48,8 +48,20 @@ const label = () => (words ??= once("data/text.json").then(reader).catch((e) => 
   throw e;
 }));
 
+const asked = new Map(); // word -> what the Etymological Dictionary's site has just said about it
+const contested = new Set(); // words that this made contested
+
+/** Takes in the answers that came after this snapshot was made (D-29). */
+async function upToDate(result) {
+  const read = await label();
+  const senses = result.senses.map((s) => (asked.has(stem(s.headword)) && contest(s, asked.get(stem(s.headword)), (w) => read(w).label)) || s);
+  return { ...result, senses, label: senses[0] !== result.senses[0] ? "contested" : result.label };
+}
+
 /** One word with all its meanings, as the engine's /origin/words/{word}. */
-async function lookUp(word) {
+const lookUp = async (word) => upToDate(await stored(word));
+
+async function stored(word) {
   const listed = await find("words", word);
   if (listed) return listed;
   const result = (await label())(word);
@@ -63,7 +75,7 @@ async function lookUp(word) {
   if (result.dedr) return alone({ evidence: await find("words", result.dedr) }, "matched by spelling only");
   if (result.parts) {
     const found = await Promise.all(result.parts.map(async ([form, label]) =>
-      ({ form, label, decision: (await find("words", form)).senses.find((s) => s.decision.label === label)?.decision })));
+      ({ form, label, decision: (await find("words", form)).senses.find((s) => [label, label === "foreign" && "contested"].includes(s.decision.label))?.decision })));
     return alone({
       language: [...new Set(found.map((p) => p.decision?.language).filter(Boolean))].join(", "),
       parts: found.map(({ form, label, decision }) => ({ form, label, language: decision?.language ?? "" })),
@@ -79,7 +91,11 @@ async function etymology(word) {
   const kept = await find("etymology", word);
   if (kept) return kept;
   const answer = await once(`https://sorkuvai.tn.gov.in/api?q=${encodeURIComponent(word)}`).catch(() => ({}));
-  if (["Success", "No Result Found", "Invalid Input"].includes(answer.status)) return parse(answer);
+  if (["Success", "No Result Found", "Invalid Input"].includes(answer.status)) {
+    asked.set(word, parse(answer));
+    if ((await lookUp(word)).label === "contested") contested.add(word);
+    return asked.get(word);
+  }
   files.delete(`https://sorkuvai.tn.gov.in/api?q=${encodeURIComponent(word)}`);
   throw new Error(answer.status === "Limit Exceeded"
     ? "The dictionary site's daily limit is used up. Try again tomorrow."
@@ -103,7 +119,8 @@ async function call(path, body) {
   if (kind === "words") {
     if (!body) return lookUp(decodeURIComponent(word).normalize("NFC"));
     const labelled = await label();
-    return Object.fromEntries(body.words.map((w) => [w, labelled(w)]));
+    return Object.fromEntries(body.words.map((w) => [w, labelled(w)]).map(([w, r]) =>
+      [w, contested.has(r.stems[0]?.[0]) ? { ...r, label: "contested" } : r]));
   }
   if (kind === "reviews") {
     const saved = await read("api/reviews", {

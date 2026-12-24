@@ -49,7 +49,8 @@ def decision(d: Decision) -> dict[str, Any]:
 
 def sense(s: Sense) -> dict[str, Any]:
     return {"id": s.id, "headword": s.headword, "gloss": s.gloss, "decision": decision(s.decision),
-            **({"also": [asdict(e) for e in s.also]} if s.also else {})}
+            **({"also": [asdict(e) for e in s.also]} if s.also else {}),
+            **({"other": [asdict(e) for e in s.other]} if s.other else {})}
 
 
 def short(s: Sense) -> dict[str, Any]:
@@ -105,13 +106,16 @@ def text_index(engine: OriginEngine) -> dict[str, Any]:
         digits = "0123456789abcdefghijklmnopqrstuvwxyz"
         return (number(n // 36) if n >= 36 else "") + digits[n % 36]
 
+    def flag(d: Decision) -> str:
+        return {Label.UNCLEAR: "1", Label.CONTESTED: "2"}.get(d.label, "0")
+
     def group(kind: str, senses: list[Sense], main: int) -> str:
         label = engine._overall("", senses, "", main).label
         d = next((s.decision for s in senses if s.decision.label == label), None)
         language = d.language if d else ""
         source = d.evidence[0].source if d and d.evidence else ""
         mask = sum(1 << labels.index(x) for x in {s.decision.label.value for s in senses} & set(labels))
-        return ",".join((kind + "01"[senses[main].decision.label == Label.UNCLEAR], number(mask),
+        return ",".join((kind + flag(senses[main].decision), number(mask),
                          number(languages.setdefault(language, len(languages))),
                          number(sources.setdefault(source, len(sources)))))
 
@@ -133,7 +137,7 @@ def text_index(engine: OriginEngine) -> dict[str, Any]:
         codes = [group("n" if kinds[g[0]] == "n" else "b" if len({kinds[i] for i in g}) > 1 else kinds[g[0]], *meanings(g))
                  for g in sorted((g for g in groups if g), key=min)]
         roman = translit.translit(word)
-        lines.append(" ".join([word, "01"[senses[main].decision.label == Label.UNCLEAR] + (
+        lines.append(" ".join([word, flag(senses[main].decision) + (
             part(roman) if roman in engine.by_roman else ""), *codes]))
     for (_, verb), word in sorted(engine.wiktionary.settling.items(), key=lambda x: x[1]):
         if word not in engine.by_stem:
@@ -200,7 +204,8 @@ def build(engine: OriginEngine, etymology: EtymologicalDictionary, out: Path) ->
 def main() -> None:
     data = ROOT / "data"
     engine = OriginEngine.load(data / "dedr", data / "mtl", None,
-                               ReviewLog(data / "reviews" / "origin.jsonl").read(), data / "wiktionary")
+                               ReviewLog(data / "reviews" / "origin.jsonl").read(), data / "wiktionary",
+                               data / "sorkuvai" / "sorkuvai.jsonl")
     print(build(engine, EtymologicalDictionary(data / "sorkuvai" / "sorkuvai.jsonl"), Path(sys.argv[1])))
 
 

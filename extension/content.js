@@ -11,6 +11,7 @@
     hybrid: "Hybrid",
     foreign_or_hybrid: "Foreign or hybrid",
     other_dravidian: "From another Dravidian language",
+    contested: "Contested",
     by_meaning: "Depends on the meaning",
   };
   const PART = {
@@ -19,6 +20,7 @@
     hybrid: "hybrid",
     foreign_or_hybrid: "foreign or hybrid",
     other_dravidian: "other Dravidian",
+    contested: "contested",
     unclear: "unclear",
   };
   const BATCH = 2000;
@@ -61,6 +63,11 @@
       });
       const more = r.meanings.length - shown.length;
       return [line(r.headword, "word"), line(MARKED[r.label], "soft"), ...shown, ...(more > 0 ? [line(`And ${more} more.`, "soft")] : [])];
+    }
+    if (r.label === "contested") {
+      const side = (says, list) => [line(says), ...list.map((e) => line(`${e.source} ${e.entry}: ${e.says}`, "soft"))];
+      return [line(r.headword, "word"), line(MARKED[r.label], "soft"), ...(r.gloss ? [line(r.gloss, "soft")] : []),
+        ...side(`Foreign${r.language ? ` from ${r.language}` : ""}`, r.evidence), ...side("Tamil", r.tamil)];
     }
     const language = r.language ? ` ${r.label === "hybrid" ? "with" : "from"} ${r.language}` : "";
     const lines = [line(r.headword, "word"), line(MARKED[r.label] + language)];

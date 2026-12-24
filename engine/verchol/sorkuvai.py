@@ -1,7 +1,7 @@
 """What the Tamil Etymological Dictionary says, from the search service of its publisher.
 
 செந்தமிழ்ச் சொற்பிறப்பியல் பேரகரமுதலி, Government of Tamil Nadu, https://sorkuvai.tn.gov.in.
-Shown beside a word, never used for a label (DECISIONS.md D-19, D-27). One request for each word
+Shown beside a word. A loan that it derives from Tamil is contested (DECISIONS.md D-19, D-27, D-29). One request for each word
 asked about, kept in a file so it is not asked twice: the site has a daily limit.
 """
 
@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+SOURCE = "Pavanar's school"
 URL = "https://sorkuvai.tn.gov.in/api?q="
 
 
@@ -50,6 +51,30 @@ def parse(answer: dict) -> list[Entry]:
             out.append(Entry((head[0] if head else lines[0]).replace("௦", "0"), english[0] if english else "",
                              " / ".join(dict.fromkeys(origins))))
     return list(dict.fromkeys(out))
+
+
+_OTHER = r"(?:Skt|Pkt|Pali|Pāli|Ar|Pers?|U|H|Hind|E|ME|Port|Fr|Dut|Mhr|Mar|வ)\."
+_CITED = r"(?:வ\.\s*மொ\.\s*வ|த\.\s*வ|வ\.\s*வ|வே\.\s*க|தமி\.?\s*வ)\.?[\s\d,.]*"
+
+
+def view(origin: str) -> str:
+    """What a printed derivation says: "loan" into Tamil, "lent" from Tamil, "tamil", or "" if it can't be told.
+    "குரு + நாடி" alone only names the parts of a word, not where they come from."""
+    text = re.sub(_CITED, " ", re.sub(r"\([^()]*\)", " ", origin))
+    if re.search(rf"^\s*{_OTHER}|→\s*த\.", text):
+        return "loan"
+    if re.search(rf"→\s*{_OTHER}", text):
+        return "lent"
+    if re.search(_OTHER, text):
+        return ""
+    tamil = "[\u0b80-\u0bff]"
+    return "tamil" if re.search(rf"{tamil}[^→–]*(?:→|–|\s-\s)[^→–]*{tamil}|{tamil}\s*=\s*\S*{tamil}", text) else ""
+
+
+def start(origin: str) -> str:
+    """The word that a derivation starts from: சமம் of "சமம் → சமர்"."""
+    found = re.search("[\u0b82-\u0bd7]+", re.sub(r"\([^()]*\)", " ", origin))
+    return found[0] if found else ""
 
 
 def _fetch(word: str) -> dict:

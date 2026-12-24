@@ -12,7 +12,7 @@ from .cypher import export_cypher
 from .dedr import DedrLexicon
 from .ingest import load_jsonl
 from .mtl import MtlLexicon
-from .origin import OriginEngine
+from .origin import Label, OriginEngine
 from .reviews import ReviewLog
 from .store import GraphStore
 
@@ -90,7 +90,8 @@ def main(argv: list[str] | None = None) -> int:
 def _origin(a: argparse.Namespace) -> int:
     log = ReviewLog(a.reviews or a.data / "reviews" / "origin.jsonl")
     morph = a.data / "thamizhi-morph" if a.cmd == "origin" and not a.no_morph else None
-    engine = OriginEngine.load(a.dedr or a.data / "dedr", a.mtl or a.data / "mtl", morph, log.read(), a.data / "wiktionary")
+    engine = OriginEngine.load(a.dedr or a.data / "dedr", a.mtl or a.data / "mtl", morph, log.read(), a.data / "wiktionary",
+                               a.data / "sorkuvai" / "sorkuvai.jsonl")
     if a.cmd == "review":
         if not engine.known(a.id):
             print(f"no such item: {a.id}", file=sys.stderr)
@@ -115,6 +116,8 @@ def _origin(a: argparse.Namespace) -> int:
                     print("    parts: " + " + ".join(f"{x.form} ({x.label.value})" for x in d.parts))
                 for x in d.evidence:
                     print(f"    {x.source} {x.entry}: {x.says}" + (f"  {x.url}" if x.url else ""))
+                for x in s.also:
+                    print(f"    {'Tamil' if d.label == Label.CONTESTED else 'also'}: {x.source} {x.entry}: {x.says}")
                 if d.waits_for:
                     print("    waits for: " + ", ".join(sorted(d.waits_for)))
                 if d.check:

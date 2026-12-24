@@ -176,10 +176,10 @@ export function reader(index) {
     if (!list.has(roman)) list.set(roman, []);
     list.get(roman).push(spelling);
   });
-  // "n1s,12,3": kind (n noun, w or s or b verb; x noun and y verb for what only Wiktionary lists), its main meaning unclear or not, settled labels, language, source
+  // "n1s,12,3": kind (n noun, w or s or b verb; x noun and y verb for what only Wiktionary lists), its main meaning unclear (1), contested (2) or neither (0), settled labels, language, source
   const groups = (entry) => entry.rest.slice(1).map((code) => {
     const [head, mask, language, source] = code.split(",");
-    return { kind: head[0], mainUnclear: head[1] === "1", mask: parseInt(mask, 36), order: entry.order,
+    return { kind: head[0], main: head[1], mask: parseInt(mask, 36), order: entry.order,
       language: languages[parseInt(language, 36)] ?? "", source: sources[parseInt(source, 36)] ?? "" };
   });
   const isVerb = (g) => "wsby".includes(g.kind);
@@ -187,16 +187,17 @@ export function reader(index) {
     (kind === "noun" ? !isVerb(g) : "by".includes(g.kind) || g.kind === kind[0]))) ?? false;
 
   /** One label for several meanings, as OriginEngine._overall. */
-  const overall = (all, mainUnclear) => {
+  const overall = (all, main) => {
+    if (main === "2") return "contested";
     let found = labels.filter((_, i) => all.some((g) => g.mask & (1 << i)));
     const loans = found.filter((l) => l !== "foreign_or_hybrid");
     if (found.length > 1 && loans.length === 1 && (loans[0] === "foreign" || loans[0] === "hybrid")) found = ["foreign_or_hybrid"];
     if (found.length > 1) return "by_meaning";
-    return found.length && !mainUnclear ? found[0] : "unclear";
+    return found.length && main !== "1" ? found[0] : "unclear";
   };
-  const result = (all, mainUnclear, stems) => {
-    const label = overall(all, mainUnclear);
-    const shown = all.find((g) => overall([g], g.mainUnclear) === label) ?? {};
+  const result = (all, main, stems) => {
+    const label = overall(all, main);
+    const shown = all.find((g) => overall([g], g.main) === label) ?? {};
     return { label, language: shown.language ?? "", source: shown.source ?? "", stems };
   };
 
@@ -247,14 +248,14 @@ export function reader(index) {
 
   const decide = (word) => {
     const own = words.get(word);
-    if (own) return result(groups(own), own.rest[0][0] === "1", [[word, null]]);
+    if (own) return result(groups(own), own.rest[0][0], [[word, null]]);
     const roman = translit(word, rules.translit);
     for (const list of [romans, wiktionary]) {
       const stems = strip(roman, listedIn(list))
         .flatMap(([stem, verb]) => (list.get(stem) ?? []).map((w) => [w, verb]))
         .sort((a, b) => words.get(a[0]).order - words.get(b[0]).order);
       const all = stems.flatMap(([w, verb]) => groups(words.get(w)).filter((g) => isVerb(g) === verb));
-      if (all.length) return result(all, all[0].mainUnclear, stems);
+      if (all.length) return result(all, all[0].main, stems);
       if (list === romans && dedr.has(roman.toLowerCase())) return { label: "tamil", language: "", source: "DEDR", stems: [], dedr: roman.toLowerCase() };
     }
     const compound = split(roman);

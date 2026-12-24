@@ -5,6 +5,7 @@ import pytest
 from verchol.dedr import DedrLexicon
 from verchol.mtl import MtlLexicon
 from verchol.origin import Label, OriginEngine
+from verchol.sorkuvai import Entry, EtymologicalDictionary
 from verchol.wiktionary import Wiktionary, origin
 
 from test_origin import rec, tamil
@@ -94,3 +95,70 @@ def test_a_loan_shows_what_wiktionary_says_without_following_it():
     assert s.decision.label == Label.FOREIGN and all(x.source != "Wiktionary" for x in s.decision.evidence)
     assert [x.says for x in s.also] == ["drawing, picture: From படை."]
     assert engine([rec("படம்", "Picture", "Tamil", "படை")], [picture]).decide("படம்").senses[0].also == ()
+
+
+def contested(tmp_path, school, *records, etymology="", reviews=(), wiktionary=()):
+    """படம் "cloth", a loan in the Lexicon, with what the school says about each word."""
+    d = EtymologicalDictionary(tmp_path / f"{len(list(tmp_path.iterdir()))}.jsonl")
+    for word, entries in school.items():
+        d.keep(word, [Entry(word, *e) for e in entries])
+    lexicon = MtlLexicon([rec("படம்¹", "Cloth", "Sanskrit", "paṭa", more="Picture"), rec("படை", "To paint"), *records])
+    e = OriginEngine(lexicon, DedrLexicon([tamil("paṭai", "to paint")]), None, reviews,
+                     Wiktionary([wiki("படம்", "picture", etymology=etymology), *wiktionary]), d)
+    return e, e.decide("படம்")
+
+
+def test_a_loan_is_contested_if_pavanars_school_has_it_from_tamil(tmp_path):
+    """D-29. All sources are shown, each on its side."""
+    school = {"படம்": [("cloth for wear", "பட்டம் → படம்"), ("instep", "Skt. x → த. படம்")]}
+    e, r = contested(tmp_path, school, etymology="From படை.", wiktionary=[
+        wiki("படம்", "cloth", SANSKRIT), wiki("படம்", "cloth or picture", etymology="Unknown.")])
+    s = r.senses[0]
+    assert (r.label, s.decision.label, s.decision.language) == (Label.CONTESTED, Label.CONTESTED, "Sanskrit")
+    assert [x.source for x in s.decision.evidence] == ["Madras Tamil Lexicon", "Wiktionary"]
+    assert [(x.source, x.says) for x in s.also] == [
+        ("Pavanar's school", "cloth for wear: பட்டம் → படம்"), ("Wiktionary", "picture: From படை.")]
+    assert [x.says for x in s.other] == ["cloth or picture: Unknown."]
+    assert e.decide_entry(s.id).label == Label.FOREIGN  # what compounds rest on
+    assert contested(tmp_path, school)[1].label == Label.CONTESTED  # the school is enough
+    assert contested(tmp_path, school, rec("படம்²", "Hood", "Sanskrit", "x"))[1].label == Label.CONTESTED  # the main meaning
+    assert contested(tmp_path, school, reviews=[
+        {"id": s.id, "label": "foreign", "reason": "r", "reviewer": "v", "date": "d"}])[1].label == Label.FOREIGN
+
+
+def test_what_does_not_make_a_loan_contested(tmp_path):
+    def label(origin, *records, meaning="cloth", **school):
+        return contested(tmp_path, {"படம்": [(meaning, origin)], **school}, *records)[1].label
+
+    assert label("") == label("Skt. paṭa → த. படம்") == Label.FOREIGN
+    assert label("பட்டம் → படம்", meaning="instep") == Label.FOREIGN
+    assert label("படை + அம்") == Label.FOREIGN  # only names the parts
+    loan = rec("கடம்", "Pot", "Sanskrit", "x")
+    assert label("கடம் → படம்", loan) == Label.FOREIGN
+    assert label("கடம் → படம்", loan, கடம்=[("pot", "கள் → கடம்")]) == Label.CONTESTED
+
+
+def test_contested_through_a_reference_and_beside_a_dravidian_meaning(tmp_path):
+    see = {"headword": "படமு", "translit": "paṭamu", "see": "படம்¹", "url": "https://x/?page=900"}
+    e, _ = contested(tmp_path, {"படம்": [("cloth", "பட்டம் → படம்")]}, see)
+    assert e.decide("படமு").label == Label.CONTESTED
+    d = EtymologicalDictionary(tmp_path / "gem.jsonl")
+    d.keep("மணி", [Entry("மணி", "gem", "முள் → மணி")])
+    gem = OriginEngine(MtlLexicon([rec("மணி", "Gem", "Sanskrit", "maṇi", more="Bell")]), DedrLexicon([tamil("maṇi", "bell")]),
+                       None, (), Wiktionary([]), d).decide("மணி")
+    assert gem.label == Label.CONTESTED and [s.decision.label for s in gem.senses] == [Label.CONTESTED, Label.TAMIL]
+
+
+def test_an_answer_that_comes_later(tmp_path):
+    e, r = contested(tmp_path, {})
+    assert r.label == Label.FOREIGN
+    e.learn("படம்", [Entry("படம்", "cloth", "பட்டம் → படம்")])
+    assert e.decide("படம்").label == Label.CONTESTED
+
+
+def test_dedr_says_the_same():
+    """D-30. In 5072 every Tamil form has only "id."; the meaning stands with the Telugu ones."""
+    fenugreek = tamil("ventayam", "id")
+    fenugreek["forms"].append({"language": "Telugu", "form": "menti", "gloss": "fenugreek"})
+    d = engine([rec("வெந்தயம்", "Fenugreek", "Sanskrit", "menthikā")], [], [fenugreek]).decide("வெந்தயம்").senses[0].decision
+    assert d.label == Label.TAMIL and "id. (as Telugu menti: fenugreek)" in d.evidence[0].says

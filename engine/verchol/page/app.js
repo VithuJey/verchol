@@ -1,6 +1,6 @@
 // The review page. No build step: the engine serves these files as they are.
 
-import { alike, view } from "./sorkuvai.js";
+import { alike, stem, view } from "./sorkuvai.js";
 
 const LABELS = {
   tamil: "Tamil",
@@ -8,6 +8,7 @@ const LABELS = {
   foreign: "Foreign",
   hybrid: "Hybrid",
   foreign_or_hybrid: "Foreign, fully or partly",
+  contested: "Contested",
   by_meaning: "Depends on the meaning",
   unclear: "Unclear",
 };
@@ -63,7 +64,7 @@ function marked(word, decision) {
 
 function verdict(label, language) {
   return h("span", { class: `verdict ${label}` }, LABELS[label],
-    language && h("span", { class: "verdict-language" }, ` ${label === "hybrid" ? "with" : "from"} ${language}`));
+    language && label !== "contested" && h("span", { class: "verdict-language" }, ` ${label === "hybrid" ? "with" : "from"} ${language}`));
 }
 
 function sources(evidence) {
@@ -74,17 +75,24 @@ function sources(evidence) {
     h("span", { class: "quote" }, e.says))));
 }
 
+/** The two sides of a contested word, each with its sources (D-29). */
+function sides({ evidence, language }, also) {
+  return h("div", { class: "sides" },
+    h("div", {}, verdict("foreign", language), sources(evidence)),
+    h("div", {}, verdict("tamil"), sources(also)));
+}
+
 /** titled: the word is already shown above, with its parts and any disagreement. */
-function senseCard({ headword, gloss, decision, also = [] }, titled) {
+function senseCard({ headword, gloss, decision, also = [], other = [] }, titled) {
   return h("article", { class: "sense" },
     h("h3", { lang: "ta" }, headword),
     h("p", { class: "quote" }, gloss || "No meaning given"),
     verdict(decision.label, decision.language),
     !titled && decision.parts.length > 0 && h("p", { class: "sense-parts" }, marked(headword, decision)),
-    sources(decision.evidence),
+    decision.label === "contested" ? sides(decision, also) : sources(decision.evidence),
     !titled && decision.check && h("p", { class: "check" }, `${decision.check}.`),
-    also.length > 0 && h("p", { class: "check" }, "Another source, which did not decide:"),
-    also.length > 0 && sources(also));
+    (decision.label === "contested" ? other : also).length > 0 && [h("p", { class: "check" }, "Another source, which did not decide:"),
+      sources(decision.label === "contested" ? other : also)]);
 }
 
 const VIEWS = { tamil: ["tamil", "Tamil"], lent: ["tamil", "Tamil, and lent to Sanskrit"], loan: ["foreign", "A loan too"] };
@@ -138,11 +146,11 @@ function school(word, glosses) {
 function fromSanskrit(senses) {
   const found = new Map();
   for (const { headword, gloss, decision } of senses) {
-    if (!["foreign", "hybrid", "foreign_or_hybrid"].includes(decision.label) || !decision.language.includes("Sanskrit")) continue;
+    if (!["foreign", "hybrid", "foreign_or_hybrid", "contested"].includes(decision.label) || !decision.language.includes("Sanskrit")) continue;
     const parts = decision.label === "hybrid" ? decision.parts.filter((p) => p.language.includes("Sanskrit") && /^[\u0b82-\u0bd7]/.test(p.form)) : [];
     for (const form of parts.length ? parts.map((p) => p.form) : [headword]) {
-      const stem = form.replace(/-(?=மை)/, "").match(/^[\u0b82-\u0bd7]+/)?.[0];
-      if (stem) found.set(stem, [...(found.get(stem) ?? []), ...(parts.length ? [] : [gloss])]);
+      const word = stem(form);
+      if (word) found.set(word, [...(found.get(word) ?? []), ...(parts.length ? [] : [gloss])]);
     }
   }
   return [...found];
@@ -167,7 +175,7 @@ function etymology(word, entries) {
   }
   return h("section", {},
     h("h2", {}, "Tamil Etymological Dictionary, Pavanar's school"),
-    h("p", { class: "none caution" }, "It derives many loanwords from Tamil roots too, so it does not decide labels."),
+    h("p", { class: "none caution" }, "It derives many loanwords from Tamil roots too, so a loan that it calls Tamil is marked as contested."),
     box);
 }
 
@@ -363,8 +371,9 @@ function shares(labels) {
   return parts;
 }
 
-/** A small box beside a word, with where the word comes from. */
-function wordBox() {
+/** A small box beside a word, with where the word comes from. onChange(): when looking a word
+ *  up has made it contested. */
+function wordBox(onChange) {
   const body = h("div", { class: "tip-body" });
   const box = h("div", { class: "tip", popover: "auto", role: "dialog", tabindex: "-1" }, body);
   let current;
@@ -394,15 +403,20 @@ function wordBox() {
       settle();
     };
     box.setAttribute("aria-label", word);
-    box.showPopover();
+    if (!box.matches(":popover-open")) box.showPopover();
     body.scrollTop = 0;
     fill(verdict(r.label, r.language), h("p", { class: "none" }, "Loading."));
     try {
       const { senses } = await call(`origin/words/${encodeURIComponent(word)}`);
       const schools = fromSanskrit(senses).map(([form, glosses]) => school(form, glosses));
-      fill((senses.length > 1 || schools.length > 0) && h("p", { class: "tip-verdict" }, verdict(r.label, r.language)) || "", ...schools.map((s) => s.line), ...senses.map((s) => senseCard(s)),
+      fill((senses.length > 1 || schools.length > 0) && h("p", { class: "tip-verdict" }, verdict(r.label, r.language)) || "", ...(r.label === "contested" ? [] : schools.map((s) => s.line)), ...senses.map((s) => senseCard(s)),
         ...schools.map((s) => s.box));
       await Promise.all(schools.map((s) => s.load().then(settle)));
+      if (!schools.length || r.label === "contested") return;
+      const now = (await call("origin/words", { words: [word] }))[word];
+      if (now?.label !== "contested") return;
+      onChange();
+      if (current === mine) await open(word, now, new DOMRect(at.x + x - scrollX, at.y + y - scrollY, at.width, at.height));
     } catch (e) {
       fill(h("p", { role: "alert" }, e.message));
     }
@@ -424,7 +438,10 @@ function checkText() {
   const sheets = [title, body];
   const status = h("div", { role: "status" });
   const types = h("p", { class: "types" });
-  const tip = wordBox();
+  const tip = wordBox(() => {
+    known.clear(); // its other forms change with it
+    check();
+  });
   let timer;
   let busy = false;
 
@@ -471,7 +488,7 @@ function checkText() {
         const labelled = await call("origin/words", { words: fresh });
         for (const word of fresh) {
           const r = labelled[word] ?? { label: "unclear", language: "" }; // too long for the engine
-          if (r.label === "by_meaning") r.language = ""; // each meaning has its own
+          if (r.label === "by_meaning" || r.label === "contested") r.language = ""; // each meaning has its own
           known.set(word, r);
         }
       }

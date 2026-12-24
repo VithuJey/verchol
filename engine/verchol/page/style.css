@@ -66,6 +66,12 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 .hybrid { --c: var(--hybrid); --fill: rgb(255 200 0 / 0.42); }
 .unclear { --c: var(--unclear); }
 .mark.unclear { border-bottom-style: dotted; }
+.contested { --c: var(--ink); }
+/* Two colours, because two sides: a loan for one source, Tamil for the others. */
+.mark.contested { border-bottom: 0; padding-bottom: 0.15em; background: repeating-linear-gradient(90deg, var(--foreign) 0 0.4em, transparent 0.4em 0.55em, var(--tamil) 0.55em 0.95em, transparent 0.95em 1.1em) 0 100% / 100% 0.12em no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.sides { display: grid; gap: 0.7rem; margin-top: 0.6rem; }
+.sides > div { padding-left: 0.8rem; border-left: 3px solid var(--foreign); }
+.sides > div + div { border-left-color: var(--tamil); }
 .by_meaning { --c: var(--by-meaning); }
 .mark.by_meaning { border-bottom-width: 0.075em; }
 

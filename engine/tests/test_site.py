@@ -10,7 +10,7 @@ from verchol.dedr import DedrLexicon
 from verchol.endings import strip
 from verchol.mtl import MtlLexicon
 from verchol.origin import OriginEngine
-from verchol.sorkuvai import EtymologicalDictionary, parse
+from verchol.sorkuvai import Entry, EtymologicalDictionary, parse, view
 from verchol.translit import translit
 from verchol.wiktionary import Wiktionary
 
@@ -77,24 +77,29 @@ def test_the_browser_removes_the_same_endings():
     assert [set(map(tuple, x)) for x in there] == [set(x) for x in here]
 
 
-def test_the_browser_gives_the_same_labels():
+def test_the_browser_gives_the_same_labels(tmp_path):
     def rec(page, head, gloss, language=None):
         r = {"headword": head, "translit": translit(head.split("-")[0].rstrip("¹²")), "gloss": gloss, "url": f"https://x/?page={page}"}
         return r | ({"certainty": "certain", "origin": [{"language": language, "form": "x"}]} if language else {})
 
     dedr = [{"entry": str(n), "url": "u", "forms": [{"language": "Tamil", "form": form, "gloss": gloss}]}
             for n, form, gloss in ((1, "pūcai", "cat"), (2, "vāṅku", "to buy"), (3, "maram", "tree"), (4, "iṟakkai", "wing"), (5, "ciṟiya", "small"), (6, "maḻai", "rain"), (7, "naṭai", "walk"))]
-    wiktionary = [{"word": "பஸ்", "pos": "noun", "gloss": "bus", "etymology": "Borrowed from English bus.", "url": "u"}]
+    wiktionary = [{"word": "பஸ்", "pos": "noun", "gloss": "bus", "etymology": "Borrowed from English bus.", "url": "u"},
+                  {"word": "படம்", "pos": "noun", "gloss": "picture", "etymology": "From மரம்.", "url": "u"}]
+    school = EtymologicalDictionary(tmp_path / "e.jsonl")
+    school.keep("படம்", [Entry("படம்", "cloth", "பட்டம் → படம்")])
     engine = OriginEngine(MtlLexicon([
         rec(900, "பூசை¹", "Cat"), rec(900, "பூசை²", "Worship", "Sanskrit"), rec(901, "காலம்", "Time", "Sanskrit"),
         rec(902, "வாங்கு-தல்", "To buy"), rec(902, "வாங்கு", "Bench", "Portuguese"), rec(903, "மரம்", "Tree"),
         rec(904, "அகம்", "House"), rec(905, "இறக்கை", "Wing"),
-        rec(906, "மழை", "Rain"), rec(907, "நடை", "Walk"), rec(908, "காலை", "Time", "Sanskrit")]), DedrLexicon(dedr), None, (), Wiktionary(wiktionary))
-    words = "பூசைகள் பூசை காலத்தில் காலம் வாங்கு வாங்கினான் வாங்குகள் மரங்களை அகம் அகத்தில் ஜகம் கிகி ரோட்டரி ரக்கை டமாலென்று யும் யோசிக்க சிறிய மழைக்காலம் காலைநடை மரக்காலம் மரமென்று".split()
+        rec(906, "மழை", "Rain"), rec(907, "நடை", "Walk"), rec(908, "காலை", "Time", "Sanskrit"),
+        rec(909, "படம்¹", "Cloth", "Sanskrit") | {"more": "Picture"}, rec(909, "படம்²", "Hood", "Sanskrit")]),
+        DedrLexicon(dedr), None, (), Wiktionary(wiktionary), school)
+    words = "பூசைகள் பூசை காலத்தில் காலம் வாங்கு வாங்கினான் வாங்குகள் மரங்களை அகம் அகத்தில் ஜகம் கிகி ரோட்டரி ரக்கை டமாலென்று யும் யோசிக்க சிறிய மழைக்காலம் காலைநடை மரக்காலம் மரமென்று படம் படத்தில் மரப்படம்".split()
     there = in_node("(w, g) => g.words.map(w.reader(g.index))", {"index": script("build_site").text_index(engine), "words": words})
     here = [engine.decide(w) for w in words]
     assert [x["label"] for x in there] == [r.label.value for r in here]
-    assert {r.label.value for r in here} == {"by_meaning", "foreign", "tamil", "unclear", "hybrid"}
+    assert {r.label.value for r in here} == {"by_meaning", "foreign", "tamil", "unclear", "hybrid", "contested"}
     assert there[2]["language"] == "Sanskrit" and there[2]["source"] == "Madras Tamil Lexicon"
 
 
@@ -112,6 +117,7 @@ def test_the_browser_reads_the_etymological_dictionary_the_same():
     assert here[0] == {"headword": "மேகம்1", "meaning": "cloud, sky", "origin": "Skt. → த. தியானம்."}
     assert here[-1]["headword"] == "அகம்10" and len(here) == len(origins) + 1
     assert [v for _, v in there][:-1] == list(origins.values())
+    assert [v for _, v in there] == [view(e["origin"]) for e in here]
 
 
 def test_a_word_the_etymological_dictionary_lacks():
@@ -119,3 +125,14 @@ def test_a_word_the_etymological_dictionary_lacks():
     page = ROOT / "engine" / "verchol" / "page" / "sorkuvai.js"
     answer = {"status": "No Result Found", "list2": ""}
     assert in_node("(m, a) => m.parse(a)", answer, page) == parse(answer) == []
+
+
+def test_a_live_answer_can_make_a_loan_contested():
+    """D-29, for words whose answer is not kept: as OriginEngine._contest."""
+    page = ROOT / "engine" / "verchol" / "page" / "sorkuvai.js"
+    sense = {"headword": "படம்¹", "gloss": "Cloth", "decision": {"label": "foreign", "evidence": [{"source": "Madras Tamil Lexicon"}]}}
+    answers = [["பட்டம் → படம்", "cloth"], ["பட்டம் → படம்", "instep"], ["Skt. x → த. படம்", "cloth"], ["கடம் → படம்", "cloth"]]
+    got = in_node("""(m, g) => g.answers.map(([origin, meaning]) => m.contest(g.sense, [{ headword: "படம்1", meaning, origin }],
+        (w) => (w === "கடம்" ? "foreign" : "unclear")))""", {"sense": sense, "answers": answers}, page)
+    assert [bool(x) for x in got] == [True, False, False, False]
+    assert got[0]["decision"]["label"] == "contested" and got[0]["also"][0]["says"] == "cloth: பட்டம் → படம்"

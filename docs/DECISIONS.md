@@ -307,7 +307,7 @@ These rules were written on that essay, so its 7% says little about other texts.
 
 ## D-27 Pavanar's school beside words from Sanskrit (2026-12-24)
 
-The owner asked to show, for each word labelled as Sanskrit, what the school of Devaneya Pavanar thinks of it. Its dictionary is the one of D-19. The box of a word in the notepad now has its answer, in one line at the top and in full below. **It still changes no label.**
+The owner asked to show, for each word labelled as Sanskrit, what the school of Devaneya Pavanar thinks of it. Its dictionary is the one of D-19. The box of a word in the notepad now has its answer, in one line at the top and in full below. **It changed no label then; since D-29 it can make a loan contested.**
 
 The dictionary prints a derivation, not a verdict. `view()` in `page/sorkuvai.js` sorts them by their printed form:
 
@@ -327,7 +327,20 @@ The dictionary prints a derivation, not a verdict. `view()` in `page/sorkuvai.js
 
 The owner asked to see every source with its own argument, for words such as படம்: the Lexicon has it from Sanskrit *paṭa*, Pavanar's school from பட்டம், Wiktionary from படை. The box of a loan now also shows what Wiktionary says where it did not decide, if it shares any meaning with the Lexicon's entry. It is marked as not having decided, and the order of the sources (D-17, D-20) stays.
 
-**Open, for the owner:** a label "Contested" for words the sources disagree on. What counts as a disagreement decides its size:
+## D-29 Contested (2026-12-24)
 
-- Pavanar's school is enough: 205 of 523 words from Sanskrit found in texts, and 9 of 10 for which its dictionary gives an origin.
-- A second source must agree with it: 72 entries of 34,859 have a Wiktionary text that starts from a Tamil word, and many of those only name a part that is itself a loan (அனுபவி from அனுபவம்).
+The owner asked for a label "Contested" for words such as படம், with all sources and their arguments. They first chose to require a second source, then: "I think we can take paavanar school proof as enough for contested type". So:
+
+- **A loan is contested if the Tamil Etymological Dictionary derives the same meaning from Tamil**, "lent to Sanskrit" included. This replaces "it still changes no label" in D-19 and D-27.
+- Not enough: no printed derivation (மேகம் "cloud"); only naming the parts ("குரு + நாடி"); starting from a loan that the school does not derive from Tamil itself; or the dictionary calling it a loan in that meaning.
+- The box has two sides, "Foreign" and "Tamil", each with its sources. Wiktionary stands on the side it takes. It counts for Tamil only if it names Proto-Dravidian or a word that is no loan itself, not for அனுபவி from அனுபவம்.
+- A spelling is contested if its **main** meaning is; otherwise D-21 decides. A word that only refers to another ("see") follows it.
+- **The owner's review wins.** Compounds, the queue and the counts of D-17 still rest on the label before this one, so மழைக்காலம் and the like do not change.
+- Words that DEDR gives as Dravidian stay Tamil, also where the Lexicon says Sanskrit: DEDR comes first (D-17).
+- Online, a word whose answer is not in `data/sorkuvai/` is marked foreign until someone clicks it. Its site is then asked, and the word turns contested on that page. `contest()` in `page/sorkuvai.js` does this; it is a little stricter than `OriginEngine._contest`.
+
+## D-30 "The same" in DEDR (2026-12-24)
+
+DEDR prints "id." where a form means the same as the one before. In some entries no Tamil form then has a meaning of its own: வெந்தயம் in 5072, whose "fenugreek" stands with the Telugu forms. The engine found no meaning and passed over DEDR. It now takes the meaning of the whole entry in that case, and the evidence says "id. (as Telugu menti: ...)".
+
+Matched by spelling and meaning as before (D-17), 96 entries changed: 59 were unclear and are Tamil now, with their compounds (நெருநல் "yesterday", மருது, கழங்கு), and about 30 were foreign or hybrid and are Tamil (வெந்தயம், ஆமணக்கு, எருக்கு).
