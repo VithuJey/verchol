@@ -261,7 +261,7 @@ The owner asked for the page on Netlify's free plan. Netlify functions are JavaS
 
 ## D-24 Checking a whole text, also online (2026-12-24)
 
-The owner asked for a text area that shows the loanwords of a pasted paragraph. The review page has it as "Check a text".
+The owner asked for a text area that shows the loanwords of a pasted paragraph. The review page has it as "Check a text". It became a sheet to type or paste on, also at the owner's request: words are underlined while the text is written, and a click on one opens a small box with its origin. A word is underlined only once it is finished or typing pauses.
 
 - With the engine it uses `POST /origin/words`, like the extension.
 - Online the browser removes endings itself, in `netlify/words.js`. The lists and patterns are exported from `endings.py` at build time; the control flow and the rule for several meanings (D-21) are written again there, and `test_site.py` checks that both give the same. The pasted text is not sent anywhere.

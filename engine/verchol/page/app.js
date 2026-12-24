@@ -320,109 +320,186 @@ function lookUp() {
   return () => {};
 }
 
-// Labels in the order of the list below a checked text. Tamil words are not listed.
+// Labels in the order of the list below a checked text. Tamil words are not underlined or listed.
 const GROUPS = [
   ["Foreign and hybrid", ["foreign", "foreign_or_hybrid", "hybrid"]],
   ["Depends on the meaning", ["by_meaning"]],
   ["From another Dravidian language", ["other_dravidian"]],
   ["Unclear", ["unclear"]],
 ];
+const COUNTS = [
+  ["foreign or hybrid", GROUPS[0][1]],
+  ["depending on the meaning", ["by_meaning"]],
+  ["from another Dravidian language", ["other_dravidian"]],
+  ["Tamil", ["tamil"]],
+  ["unclear", ["unclear"]],
+];
 const BATCH = 2000;
+const PAUSE = 500; // ms without typing before new words are checked
 let text = ""; // kept while the page is open
 
-function checkText() {
-  const area = h("textarea", { id: "text", lang: "ta", rows: "7", oninput: () => { text = area.value; } });
-  area.value = text;
-  const button = h("button", {}, "Check");
-  const status = h("div", { role: "status" });
-  const out = h("div", {});
+/** A small box beside a word, with where the word comes from. */
+function wordBox() {
+  const body = h("div", { class: "tip-body" });
+  const box = h("div", { class: "tip", popover: "auto", role: "dialog", tabindex: "-1" }, body);
+  let current;
 
-  const row = (word, r, times) => {
-    const body = h("div", { class: "senses" });
-    const load = async () => {
-      if (!box.open || body.childElementCount) return;
-      body.replaceChildren(h("p", { class: "none" }, "Loading."));
-      try {
-        const full = await call(`origin/words/${encodeURIComponent(word)}`);
-        body.replaceChildren(...full.senses.map((s) => senseCard(s)));
-      } catch (e) {
-        body.replaceChildren();
-        box.open = false;
-        status.replaceChildren(h("p", { class: "error" }, e.message));
-      }
+  const place = (at) => {
+    const edge = 12;
+    const width = document.documentElement.clientWidth;
+    const left = Math.max(edge, Math.min(at.left, width - box.offsetWidth - edge));
+    const below = innerHeight - at.bottom;
+    const above = below < box.offsetHeight + edge && at.top > below;
+    box.classList.toggle("above", above);
+    box.style.left = `${left + scrollX}px`;
+    box.style.top = `${(above ? at.top - box.offsetHeight - edge : at.bottom + edge) + scrollY}px`;
+    box.style.setProperty("--tip", `${Math.min(Math.max(at.left + Math.min(at.width, 60) / 2 - left, 16), box.offsetWidth - 16)}px`);
+  };
+
+  /** at: where the word is on the screen. */
+  const open = async (word, r, at) => {
+    const mine = current = {};
+    const x = scrollX;
+    const y = scrollY;
+    const fill = (...content) => {
+      if (current !== mine || !box.isConnected) return; // another word was opened, or the page was left
+      body.replaceChildren(...content);
+      place(new DOMRect(at.x + x - scrollX, at.y + y - scrollY, at.width, at.height));
     };
-    const box = h("details", { class: "found", ontoggle: load }, h("summary", {},
-      h("span", { class: `mark ${r.label}`, lang: "ta" }, word),
-      verdict(r.label, r.language),
-      h("span", { class: "none" }, [r.source, times > 1 && `${number(times)} times`].filter(Boolean).join(", "))), body);
-    return box;
+    box.setAttribute("aria-label", word);
+    box.showPopover();
+    body.scrollTop = 0;
+    fill(verdict(r.label, r.language), h("p", { class: "none" }, "Loading."));
+    try {
+      const { senses } = await call(`origin/words/${encodeURIComponent(word)}`);
+      fill(senses.length > 1 && h("p", { class: "tip-verdict" }, verdict(r.label, r.language)) || "", ...senses.map((s) => senseCard(s)));
+    } catch (e) {
+      fill(h("p", { role: "alert" }, e.message));
+    }
+  };
+  return { box, open, close: () => { current = undefined; box.hidePopover(); } };
+}
+
+/** A sheet to type or paste on. The underlines are drawn on a copy of the text that lies behind it. */
+function checkText() {
+  const known = new Map(); // word -> its label
+  const area = h("textarea", { id: "text", lang: "ta", spellcheck: "false", autocomplete: "off" });
+  const copy = h("div", { class: "sheet-copy", lang: "ta", "aria-hidden": "true" });
+  const status = h("div", { role: "status" });
+  const list = h("div", {});
+  const tip = wordBox();
+  let typing = -1; // where a word is being typed: not underlined before it is finished
+  let timer;
+  let busy = false;
+  let listed; // what the list shows
+
+  /** The Tamil words of the text: [start, end, word]. */
+  const find = () => [...text.matchAll(/[\u0B82-\u0BD7][\u0B82-\u0BD7\u200B-\u200D]*/g)].map((m) =>
+    // Zero-width joiners inside a word are typing marks, not letters.
+    [m.index, m.index + m[0].length, m[0].replace(/[\u200B-\u200D]/g, "").normalize("NFC")]);
+
+  const drawSheet = (found) => {
+    const pieces = [];
+    let end = 0;
+    for (const [from, to, word] of found) {
+      const label = known.get(word)?.label;
+      if (!label || label === "tamil" || (from < typing && typing <= to)) continue;
+      pieces.push(text.slice(end, from), h("span", { class: `mark ${label}`, "data-word": word }, text.slice(from, to)));
+      end = to;
+    }
+    copy.replaceChildren(...pieces, `${text.slice(end)}\u200B`); // the last line counts even when it is empty
   };
 
-  const submit = async (e) => {
-    e.preventDefault();
-    const pieces = []; // plain text, or [as written, word]
+  const drawList = (found) => {
     const times = new Map();
-    let end = 0;
-    // Zero-width joiners inside a word are typing marks, not letters.
-    for (const m of text.matchAll(/[\u0B82-\u0BD7][\u0B82-\u0BD7\u200B-\u200D]*/g)) {
-      const word = m[0].replace(/[\u200B-\u200D]/g, "").normalize("NFC");
-      pieces.push(text.slice(end, m.index), [m[0], word]);
-      end = m.index + m[0].length;
-      times.set(word, (times.get(word) ?? 0) + 1);
-    }
-    pieces.push(text.slice(end));
-    if (!times.size) {
-      out.replaceChildren();
-      status.replaceChildren(h("p", { class: "error" }, "There is no Tamil word in this text."));
-      return;
-    }
-    button.disabled = true;
-    status.replaceChildren(h("p", { class: "loading" }, site ? "Checking." : "Checking. The first time takes up to 20 seconds."));
+    for (const [, , word] of found) if (known.has(word)) times.set(word, (times.get(word) ?? 0) + 1);
+    const now = [...times].join();
+    if (now === listed) return;
+    listed = now;
+    const words = [...times.keys()];
+    const having = (labels) => words.filter((w) => labels.includes(known.get(w).label));
+    const row = (word) => {
+      const r = known.get(word);
+      const button = h("button", { onclick: () => {
+        tip.open(word, r, button.firstChild.getBoundingClientRect());
+        tip.box.focus({ preventScroll: true });
+      } },
+        h("span", { class: `mark ${r.label}`, lang: "ta" }, word),
+        verdict(r.label, r.language),
+        h("span", { class: "none" }, [r.source, times.get(word) > 1 && `${number(times.get(word))} times`].filter(Boolean).join(", ")));
+      return h("li", {}, button);
+    };
+    status.replaceChildren(...(words.length ? [h("p", { class: "lead" }, `Different words: ${number(words.length)}. `,
+      COUNTS.map(([name, labels]) => [having(labels).length, name]).filter(([n]) => n > 0)
+        .map(([n, name]) => `${number(n)} ${name}`).join(", "), ".")] : []));
+    list.replaceChildren(...GROUPS.map(([title, labels]) => [title, having(labels)]).filter(([, here]) => here.length > 0)
+      .map(([title, here]) => h("section", {}, h("h2", {}, `${title} (${number(here.length)})`), h("ul", { class: "found" }, here.map(row)))));
+  };
+
+  const check = async () => {
+    clearTimeout(timer);
+    typing = -1;
+    if (busy) return; // looks at the text again when it is done
+    busy = true;
     try {
-      const words = [...times.keys()];
-      const found = {};
-      for (let i = 0; i < words.length; i += BATCH) {
-        Object.assign(found, await call("origin/words", { words: words.slice(i, i + BATCH) }));
+      for (;;) {
+        const found = find();
+        const fresh = [...new Set(found.map(([, , word]) => word))].filter((w) => !known.has(w)).slice(0, BATCH);
+        if (!fresh.length) {
+          drawSheet(found);
+          drawList(found);
+          return;
+        }
+        if (!known.size) status.replaceChildren(h("p", { class: "loading" }, site ? "Loading the dictionaries." : "Reading the dictionaries. The first time takes up to 20 seconds."));
+        const labelled = await call("origin/words", { words: fresh });
+        for (const word of fresh) {
+          const r = labelled[word] ?? { label: "unclear", language: "", source: "" }; // too long for the engine
+          r.source ??= r.evidence[0]?.source ?? "";
+          if (r.label === "by_meaning") r.language = r.source = ""; // each meaning has its own
+          known.set(word, r);
+        }
       }
-      for (const r of Object.values(found)) {
-        r.source ??= r.evidence[0]?.source ?? "";
-        if (r.label === "by_meaning") r.language = r.source = ""; // each meaning has its own
-      }
-      const rows = new Map();
-      const groups = GROUPS.map(([title, labels]) => {
-        const here = words.filter((w) => labels.includes(found[w]?.label));
-        for (const w of here) rows.set(w, row(w, found[w], times.get(w)));
-        return here.length > 0 && h("section", {}, h("h2", {}, `${title} (${number(here.length)})`), here.map((w) => rows.get(w)));
-      });
-      const count = (labels) => words.filter((w) => labels.includes(found[w]?.label)).length;
-      const show = (w) => {
-        const box = rows.get(w);
-        box.open = true;
-        box.scrollIntoView({ block: "center" });
-        box.querySelector("summary").focus({ preventScroll: true });
-      };
-      status.replaceChildren(h("p", { class: "lead" },
-        `Different words: ${number(words.length)}. `,
-        [["foreign or hybrid", GROUPS[0][1]], ["depending on the meaning", ["by_meaning"]], ["from another Dravidian language", ["other_dravidian"]],
-          ["Tamil", ["tamil"]], ["unclear", ["unclear"]]]
-          .map(([name, labels]) => [count(labels), name]).filter(([n]) => n > 0).map(([n, name]) => `${number(n)} ${name}`).join(", "), "."));
-      out.replaceChildren(
-        h("p", { class: "text", lang: "ta" }, pieces.map((p) => (typeof p === "string" ? p
-          : rows.has(p[1]) ? h("span", { class: `mark ${found[p[1]].label}`, title: LABELS[found[p[1]].label], onclick: () => show(p[1]) }, p[0]) : p[0]))),
-        ...groups.filter(Boolean));
-    } catch (x) {
-      out.replaceChildren();
-      status.replaceChildren(h("p", { class: "error" }, x.message));
+    } catch (e) {
+      listed = undefined;
+      status.replaceChildren(h("p", { class: "error" }, e.message, h("button", { onclick: check }, "Try again")));
     } finally {
-      button.disabled = false;
+      busy = false;
     }
   };
+
+  area.addEventListener("input", (e) => {
+    text = area.value;
+    tip.close();
+    clearTimeout(timer);
+    const typed = e.inputType !== "insertFromPaste" && e.inputType !== "insertFromDrop";
+    typing = typed ? area.selectionStart : -1;
+    drawSheet(find()); // the words known so far move along at once
+    timer = setTimeout(check, typed ? PAUSE : 0);
+  });
+
+  // The sheet lies over its copy, so ask which underlined word is below the pointer.
+  const under = (e) => document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.parentElement === copy);
+  let editing = false;
+  area.addEventListener("pointerdown", () => { editing = document.activeElement === area; });
+  area.addEventListener("pointermove", (e) => area.classList.toggle("on-word", Boolean(under(e))));
+  area.addEventListener("click", (e) => {
+    const mark = under(e);
+    if (!mark || area.selectionStart !== area.selectionEnd) return;
+    if (e.pointerType === "touch" && !editing) area.blur(); // or the keyboard would cover the box
+    const lines = [...mark.getClientRects()]; // a long word can be broken over two lines
+    const word = mark.dataset.word;
+    tip.open(word, known.get(word), lines.find((r) => e.clientY <= r.bottom) ?? lines[0]);
+  });
 
   main.className = "lookup";
   main.replaceChildren(
-    h("form", { onsubmit: submit }, h("label", { for: "text" }, "Paste a Tamil text to see its loanwords"), area,
-      h("div", { class: "send" }, button, site && h("span", { class: "none" }, "Your text stays in this browser."))),
-    status, out);
+    h("label", { for: "text", class: "sheet-label" }, "Type or paste a Tamil text. Click an underlined word to see where it comes from."),
+    h("div", { class: "sheet" }, copy, area),
+    site && h("p", { class: "none sheet-note" }, "Your text stays in this browser.") || "",
+    status, list, tip.box);
+  area.value = text;
+  drawSheet(find());
+  if (text) check();
   area.focus();
   return () => {};
 }

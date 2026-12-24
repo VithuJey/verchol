@@ -90,7 +90,7 @@ Decisions are appended to `data/reviews/origin.jsonl`. Commit that file to keep 
 
 [foma](https://fomafst.github.io) is optional (`apt install foma`, `brew install foma`). With it, ThamizhiMorph also reads some pronouns and irregular verbs that the engine's own rules miss.
 
-**Check a text** marks the foreign and hybrid words of a pasted text and names the source of each.
+**Check a text** is a sheet to type or paste on. It underlines foreign, hybrid and unclear words as you write; click one to see its meaning, where it comes from and which source says so.
 
 A word that no source settles and that begins with ட, ர, ல, ய (not யா) or வோ counts as foreign, because no Tamil word begins so. A Sanskrit prefix such as உப is only shown as a hint.
 
