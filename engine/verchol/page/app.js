@@ -5,7 +5,7 @@ const LABELS = {
   other_dravidian: "Other Dravidian",
   foreign: "Foreign",
   hybrid: "Hybrid",
-  foreign_or_hybrid: "Foreign or hybrid",
+  foreign_or_hybrid: "Foreign, fully or partly",
   by_meaning: "Depends on the meaning",
   unclear: "Unclear",
 };
@@ -52,7 +52,7 @@ const bare = (form) => form.replace(/[¹²³⁴⁵⁶⁷⁸⁹⁰]|-$|-(?=மை
 
 // ---------- pieces ----------
 
-/** The word, each part underlined in the colour of its label. */
+/** The word, each part marked by its label. */
 function marked(word, decision) {
   const parts = decision?.parts.length ? decision.parts : [{ form: word, label: decision?.label ?? "unclear" }];
   return h("span", { class: "marked" }, parts.map((p) =>
@@ -352,7 +352,7 @@ function checkText() {
     key,
     area: h("textarea", { lang: "ta", rows: "1", spellcheck: "false", autocomplete: "off", placeholder, "aria-label": key === "title" ? "Title" : "Text", "aria-keyshortcuts": "Control+Enter" }),
     copy: h("div", { class: "sheet-copy", lang: "ta", "aria-hidden": "true" }),
-    typing: -1, // where a word is being typed: not underlined before it is finished
+    typing: -1, // where a word is being typed: not marked before it is finished
   });
   const title = sheet("title", "Untitled");
   const body = sheet("text", "Type or paste a Tamil text");
@@ -381,9 +381,11 @@ function checkText() {
     copy.replaceChildren(...pieces, `${text.slice(end)}\u200B`); // the last line counts even when it is empty
   };
 
-  /** Every word counts as often as it is used. */
-  const drawTypes = (found) => types.replaceChildren(...shares(found.map(([, , word]) => known.get(word).label)).map(({ label, percent }) =>
-    h("span", { class: label }, h("strong", {}, percent ? `${percent}%` : "<1%"), ` ${LABELS[label]}`)));
+  /** Every word counts as often as it is used. The names are marked like the words, so this is also the key.
+   *  Whether a loan is one fully or only partly is said in the word's own box. */
+  const drawTypes = (found) => types.replaceChildren(...shares(found.map(([, , word]) => known.get(word).label)
+    .map((label) => (label === "foreign_or_hybrid" ? "foreign" : label))).map(({ label, percent }) =>
+    h("span", {}, h("strong", {}, percent ? `${percent}%` : "<1%"), " ", h("span", { class: `mark ${label}` }, LABELS[label]))));
 
   const check = async () => {
     clearTimeout(timer);
@@ -415,7 +417,7 @@ function checkText() {
     }
   };
 
-  // A sheet lies over its copy, so ask which underlined word is below the pointer.
+  // A sheet lies over its copy, so ask which marked word is below the pointer.
   const under = (e) => document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.parentElement?.className === "sheet-copy");
   let editing = false;
   for (const s of sheets) {
@@ -469,7 +471,7 @@ function checkText() {
     h("div", { class: "sheet sheet-title" }, title.copy, title.area),
     h("div", { class: "sheet sheet-text" }, body.copy, body.area),
     h("footer", {}, status, types,
-      h("p", {}, "Click an underlined word to see where it comes from.", site && " Your text stays in this browser.")),
+      h("p", {}, "Click a marked word to see where it comes from.", site && " Your text stays in this browser.")),
     tip.box);
   for (const s of sheets) {
     s.area.value = draft[s.key];

@@ -92,7 +92,7 @@ Decisions are appended to `data/reviews/origin.jsonl`. Commit that file to keep 
 
 [foma](https://fomafst.github.io) is optional (`apt install foma`, `brew install foma`). With it, ThamizhiMorph also reads some pronouns and irregular verbs that the engine's own rules miss.
 
-**Notepad** is an empty page with a title, to type or paste on. It underlines foreign, hybrid and unclear words as you write; click one to see its meaning, where it comes from and which source says so. Below stands the share of each kind of word, where a word counts as often as it is used.
+**Notepad** is an empty page with a title, to type or paste on. It marks words as you write: foreign ones in red, hybrids in yellow, an underline where the origin depends on the meaning, dots where it is unclear. Click one to see its meaning, where it comes from and which source says so. Below stands the share of each kind of word, where a word counts as often as it is used.
 
 A word that no source settles and that begins with ட, ர, ல, ய (not யா) or வோ counts as foreign, because no Tamil word begins so. A Sanskrit prefix such as உப is only shown as a hint.
 
@@ -110,7 +110,7 @@ Anyone with the address can read the page; only the passphrase saves decisions. 
 VERCHOL_PASSPHRASE='...' python scripts/pull_reviews.py https://<your-site>.netlify.app
 ```
 
-Online, a compound that no dictionary lists shows as unclear, because only the engine splits those. The extension still needs `verchol serve`.
+The extension still needs `verchol serve`.
 
 ## Review workflow of the five gates
 

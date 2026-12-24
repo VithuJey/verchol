@@ -265,7 +265,7 @@ The owner asked for a text area that shows the loanwords of a pasted paragraph. 
 
 - With the engine it uses `POST /origin/words`, like the extension.
 - Online the browser removes endings itself, in `netlify/words.js`. The lists and patterns are exported from `endings.py` at build time; the control flow and the rule for several meanings (D-21) are written again there, and `test_site.py` checks that both give the same. The pasted text is not sent anywhere.
-- Compared with the engine without ThamizhiMorph: the same label for 8,000 of 8,000 listed words and 979 of 1,000 words of running text. The other 21 are unlisted compounds, which the browser does not split and shows as unclear.
+- Compared with the engine without ThamizhiMorph: the same label for 8,000 of 8,000 listed words and 979 of 1,000 words of running text. The other 21 were unlisted compounds, which the browser did not split at first (it does since D-26).
 - "Unclear" is marked too, because a word that no source settles is not shown to be Tamil.
 
 ## D-25 Letters no Tamil word begins with, and Sanskrit prefixes (2026-12-24)
@@ -281,3 +281,26 @@ The owner's rule: a word that begins with a letter no Tamil word begins with is 
 **Prefixes are a hint, not a label.** The owner proposed உப, பிர, அபி, அவ and சௌ. The review page shows a hint for the prefixes where at least 98% of the settled words are foreign or hybrid: உப, அபி, பிரதி, நிர், நிஷ், துஷ், அப, சக, சத், மகா, ஏக, தேவ, யோ, வியா, லோ. பிர (பிரண்டை), அவ (அவரை) and சௌ (சௌடு) have too many Tamil words.
 
 Of the unclear entries, 117 became foreign and 5 hybrid. Totals: 41,121 Tamil, 38,727 foreign, 11,706 hybrid, 24,703 unclear.
+
+## D-26 Joined words, and how the notepad marks them (2026-12-24)
+
+The owner checked an essay of 272 words and asked why plain words such as தொடங்கவிருக்கிறது, இன்னொரு and சிறிய were unclear. The dictionaries list their stems, but Verchol did not find them. Unclear words in that essay went from 24% to 7% online.
+
+**Endings** (`endings.py`, `netlify/words.js`). As in D-18, a result counts only if a dictionary lists it.
+
+- Words of grammar written together with the word before come off: போல, போது, வரை, பின், என்று, என, எல்லாம், இல்லை, அல்ல, அற்ற, ஒரு and a few more, and the question ending -ஆ.
+- இரு and உள் are helper verbs after every past stem and after an infinitive: அமர்ந்திருக்கிறது, தொடங்கவிருக்கிறது.
+- அ, இ and எ with a doubled consonant come off a noun: எப்பொருள் is பொருள்.
+- Forms of the pronouns: அதன் and அவற்று are அது; so with இது and எது. இன்னொரு is taken as இன்னும் + ஒரு. For the owner to confirm.
+- Fewer wrong stems. -உ is lost only before a vowel, what stands before a helper verb is a verb if one is listed, and a listed word gets no -உ added: தானே is தான், no longer தானு "air"; கோத்துக்கொண்டு is கோ-, no longer கோத்து "cantonment".
+
+These rules were written on that essay, so its 7% says little about other texts. On 4,000 other words, from the files of `tamilinayavaani` 0.14 (many of them fragments), unclear ones went from 2,563 to 2,525. Listed words are not touched, so the totals in D-25 stand.
+
+**Online** the browser now also splits compounds (மழைக்காலம் is a hybrid of மழை and காலம்) and knows the words that only DEDR lists (சிறிய). Same label as the engine for all of the essay and for 4,349 of 4,359 other words.
+
+**Marks.** The owner proposed red for foreign, yellow for hybrid, an underline for "depends on the meaning" and dots for unclear. Built on that:
+
+- A fill means that the word came from elsewhere, a line that its origin is open. A hybrid has both a fill and a line, so no two types differ in colour alone.
+- "Depends on the meaning" is violet and thin. It was amber, too close to the new yellow, and it falls on very common words such as அவை.
+- The names below the text carry the same marks, so they are the key.
+- `foreign_or_hybrid` counts and looks as foreign in the notepad. Only the Lexicon's asterisk stands behind it, which does not say whether all of the word is foreign. The word's box says "Foreign, fully or partly". The label itself is unchanged.
