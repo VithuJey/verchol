@@ -1,3 +1,11 @@
+/* Korkai has no letters such as ā, ṇ or ḻ. "Korkai Tamil" is the same files for Tamil letters only, so that a
+   romanized word in a dictionary quote is not set in two fonts. It draws small, hence size-adjust. The files
+   are unchanged: under fonts/OFL.txt a converted or cut-down copy may not be called Korkai. */
+@font-face { font-family: "Korkai"; font-weight: 400; src: url("fonts/Korkai-Regular.ttf") format("truetype"); font-display: swap; size-adjust: 115%; }
+@font-face { font-family: "Korkai"; font-weight: 700; src: url("fonts/Korkai-Bold.ttf") format("truetype"); font-display: swap; size-adjust: 115%; }
+@font-face { font-family: "Korkai Tamil"; font-weight: 400; src: url("fonts/Korkai-Regular.ttf") format("truetype"); font-display: swap; size-adjust: 115%; unicode-range: U+0B80-0BFF; }
+@font-face { font-family: "Korkai Tamil"; font-weight: 700; src: url("fonts/Korkai-Bold.ttf") format("truetype"); font-display: swap; size-adjust: 115%; unicode-range: U+0B80-0BFF; }
+
 :root {
   --ink: #16211d;
   --soft: #55645e;
@@ -9,8 +17,8 @@
   --foreign: #a52a4d;
   --unclear: #7b8883;
   --by-meaning: #8a5a00;
-  --ui: "Anek Tamil", system-ui, sans-serif;
-  --text: "Tiro Tamil", "Noto Serif Tamil", serif;
+  --ui: "Korkai", "Anek Tamil", system-ui, sans-serif;
+  --text: "Korkai Tamil", "Anek Tamil", "Noto Sans Tamil", sans-serif;
   color-scheme: light;
 }
 
@@ -61,7 +69,7 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 .queue li button:focus-visible { outline-offset: -3px; }
 .queue-form { font: 1.15rem/1.5 var(--text); overflow-wrap: anywhere; }
 .queue-words { color: var(--soft); font-variant-numeric: tabular-nums; }
-.queue-gloss { grid-column: 1 / -1; color: var(--soft); font-size: 0.9rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-gloss { grid-column: 1 / -1; color: var(--soft); font: 0.9rem/1.35 var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plain { padding: 0.4rem 0.9rem; border: 1px solid var(--soft); border-radius: 4px; background: none; }
 .more { margin: 0.75rem 1.25rem 1.5rem; }
 .caution { font-size: 0.9rem; margin-bottom: 0.8rem; }

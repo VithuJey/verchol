@@ -145,3 +145,5 @@ See [docs/PLAN.md](docs/PLAN.md). Next: measure against a test set.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The font Korkai in `engine/verchol/page/fonts/` is by the Roja Muthiah Research Library and the Onemai Foundation, under the [SIL Open Font License](engine/verchol/page/fonts/OFL.txt).

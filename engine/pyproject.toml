@@ -20,7 +20,7 @@ verchol = "verchol.cli:main"
 packages = ["verchol"]
 
 [tool.setuptools.package-data]
-verchol = ["schema.sql", "page/*"]
+verchol = ["schema.sql", "page/*", "page/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
