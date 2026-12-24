@@ -75,14 +75,16 @@ function sources(evidence) {
 }
 
 /** titled: the word is already shown above, with its parts and any disagreement. */
-function senseCard({ headword, gloss, decision }, titled) {
+function senseCard({ headword, gloss, decision, also = [] }, titled) {
   return h("article", { class: "sense" },
     h("h3", { lang: "ta" }, headword),
     h("p", { class: "quote" }, gloss || "No meaning given"),
     verdict(decision.label, decision.language),
     !titled && decision.parts.length > 0 && h("p", { class: "sense-parts" }, marked(headword, decision)),
     sources(decision.evidence),
-    !titled && decision.check && h("p", { class: "check" }, `${decision.check}.`));
+    !titled && decision.check && h("p", { class: "check" }, `${decision.check}.`),
+    also.length > 0 && h("p", { class: "check" }, "Another source, which did not decide:"),
+    also.length > 0 && sources(also));
 }
 
 const VIEWS = { tamil: ["tamil", "Tamil"], lent: ["tamil", "Tamil, and lent to Sanskrit"], loan: ["foreign", "A loan too"] };

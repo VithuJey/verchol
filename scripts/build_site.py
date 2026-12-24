@@ -48,7 +48,8 @@ def decision(d: Decision) -> dict[str, Any]:
 
 
 def sense(s: Sense) -> dict[str, Any]:
-    return {"id": s.id, "headword": s.headword, "gloss": s.gloss, "decision": decision(s.decision)}
+    return {"id": s.id, "headword": s.headword, "gloss": s.gloss, "decision": decision(s.decision),
+            **({"also": [asdict(e) for e in s.also]} if s.also else {})}
 
 
 def short(s: Sense) -> dict[str, Any]:

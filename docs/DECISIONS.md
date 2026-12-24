@@ -322,3 +322,12 @@ The dictionary prints a derivation, not a verdict. `view()` in `page/sorkuvai.js
 - Of a hybrid, only the parts from Sanskrit are looked up.
 - "No entry online" is not agreement. Its site has no etymology for காலம், காலை or சூரியன், for example.
 - 31,911 spellings are labelled foreign from Sanskrit, and the site has a daily limit, so it is not copied as a whole. `data/sorkuvai/sorkuvai.jsonl` keeps common words. For the others the browser asks the site when a word is clicked, which the site allows (`Access-Control-Allow-Origin: *`). Only that word is sent, never the text, and the notepad says so.
+
+## D-28 All sources side by side (2026-12-24)
+
+The owner asked to see every source with its own argument, for words such as படம்: the Lexicon has it from Sanskrit *paṭa*, Pavanar's school from பட்டம், Wiktionary from படை. The box of a loan now also shows what Wiktionary says where it did not decide, if it shares any meaning with the Lexicon's entry. It is marked as not having decided, and the order of the sources (D-17, D-20) stays.
+
+**Open, for the owner:** a label "Contested" for words the sources disagree on. What counts as a disagreement decides its size:
+
+- Pavanar's school is enough: 120 of 242 common words from Sanskrit, and nearly 9 of 10 for which its dictionary gives an origin.
+- A second source must agree with it: 72 entries of 34,859 have a Wiktionary text that starts from a Tamil word, and many of those only name a part that is itself a loan (அனுபவி from அனுபவம்).

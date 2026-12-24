@@ -84,3 +84,13 @@ def test_wiktionary_says_which_meaning_is_the_main_one():
     records = [rec("அகம்¹", "Sheep"), rec("அகம்²", "House", **TAMIL)]
     r = engine(records, [wiki("அகம்", "house, home")]).decide("அகம்")
     assert (r.label, r.note) == (Label.TAMIL, "1 other meaning is unclear")
+
+
+def test_a_loan_shows_what_wiktionary_says_without_following_it():
+    """D-28. படம் "cloth" from Sanskrit; Wiktionary has only its later meaning, from a Tamil word."""
+    picture = wiki("படம்", "drawing, picture", etymology="From படை.")
+    instep = wiki("படம்", "instep", etymology="From x.")
+    s = engine([rec("படம்", "Cloth", "Sanskrit", "paṭa", more="Picture, map")], [picture, instep]).decide("படம்").senses[0]
+    assert s.decision.label == Label.FOREIGN and all(x.source != "Wiktionary" for x in s.decision.evidence)
+    assert [x.says for x in s.also] == ["drawing, picture: From படை."]
+    assert engine([rec("படம்", "Picture", "Tamil", "படை")], [picture]).decide("படம்").senses[0].also == ()

@@ -96,6 +96,7 @@ class Sense:
     headword: str
     gloss: str
     decision: Decision
+    also: tuple[Evidence, ...] = ()  # what another source says that did not decide
 
 
 @dataclass(frozen=True)
@@ -443,8 +444,19 @@ class OriginEngine:
 
     def _sense(self, i: int) -> Sense:
         e = self.entries[i]
+        d = self._decide(i)
         return Sense(e.id, e.r["headword"], e.r.get("gloss", "") or f"see {e.r['see']}" if "see" in e.r
-                     else e.r.get("gloss", ""), self._decide(i))
+                     else e.r.get("gloss", ""), d, self._also(e, d))
+
+    def _also(self, e: _Entry, d: Decision) -> tuple[Evidence, ...]:
+        """What Wiktionary says of a loan where it did not decide (D-28). Any shared meaning will do, because
+        the text is only shown: the Lexicon has "picture" as a later meaning of படம்¹ "cloth"."""
+        if d.label not in (Label.FOREIGN, Label.HYBRID, Label.FOREIGN_OR_HYBRID) or any(
+                x.source == WIKTIONARY and x.entry == e.stem for x in d.evidence):
+            return ()
+        return tuple(dict.fromkeys(self._cite_wiktionary(r, gloss=True) for r in self.wiktionary.by_word.get(e.stem, ())
+                                   if r.get("etymology") and (r["pos"] == "verb") == e.verb
+                                   and _meaning(r["gloss"]) & e.meaning))
 
     def _meanings(self, i: int) -> list[Sense]:
         """An entry whose meanings have two origins is shown as two: மணி "gem" is a loan in the
