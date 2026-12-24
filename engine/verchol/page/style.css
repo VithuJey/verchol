@@ -35,13 +35,29 @@ a:hover { text-decoration-color: currentColor; }
 h1:focus { outline: none; }
 kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 
-.nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 2rem; padding: 0.75rem 1.5rem; background: var(--ink); color: #fff; }
-.nav-name { font: 1.35rem/1.4 var(--text); }
-.nav nav { display: flex; flex-wrap: wrap; gap: 1.25rem; }
-.nav a { text-decoration: none; opacity: 0.75; padding-block: 0.2rem; }
-.nav a:hover, .nav a[aria-current] { opacity: 1; }
-.nav a[aria-current] { box-shadow: 0 2px #fff; }
-.nav :focus-visible { outline-color: #fff; }
+.nav { display: flex; align-items: center; gap: 0.75rem; height: 3.4rem; padding: 0 1rem 0 1.5rem; }
+.nav-name { font: 1.35rem/1.4 var(--text); text-decoration: none; }
+#here:not(:empty) { color: var(--soft); }
+#here:not(:empty)::before { content: "/"; margin-right: 0.75rem; color: var(--line); }
+.nav .icon { margin-left: auto; }
+.icon { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--soft); }
+.icon:hover { background: var(--shade); color: var(--ink); }
+.icon svg { width: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.drawer { position: fixed; inset: 0 0 0 auto; width: min(22rem, 100vw); height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--paper); color: var(--ink); box-shadow: 0 0 40px rgb(22 33 29 / 0.18); }
+.drawer::backdrop { background: rgb(22 33 29 / 0.25); }
+.drawer-body { min-height: 100%; padding: 0.5rem 1rem 1.5rem; }
+.drawer header { display: flex; align-items: center; justify-content: space-between; padding-left: 0.6rem; }
+.drawer h2 { font-size: 1.15rem; font-weight: 650; }
+.drawer h3 { margin: 1.4rem 0 0.25rem; padding-left: 0.6rem; color: var(--soft); font-size: 0.85rem; font-weight: 400; }
+.drawer a { display: block; padding: 0.5rem 0.6rem; border-radius: 6px; text-decoration: none; }
+.drawer a:hover, .drawer a[aria-current] { background: var(--shade); }
+.drawer a strong { display: block; font-weight: 650; }
+.drawer a span { display: block; color: var(--soft); font-size: 0.9rem; line-height: 1.35; }
+@media (prefers-reduced-motion: no-preference) {
+  .drawer[open] { animation: slide 0.18s ease-out; }
+  @keyframes slide { from { transform: translateX(100%); } }
+}
 
 /* The one loud element: a word underlined, part by part, in the colour of where it comes from. */
 .marked { display: inline-flex; flex-wrap: wrap; gap: 0 0.12em; }

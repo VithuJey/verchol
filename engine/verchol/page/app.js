@@ -532,6 +532,7 @@ function checkText() {
   return () => {};
 }
 
+const FRONT = "#text";
 const PAGES = {
   "#roots": () => review("origin/queue", "Nothing is waiting for you."),
   "#grantha": () => review("origin/grantha", "No word with a Grantha letter is waiting for you."),
@@ -541,18 +542,28 @@ const PAGES = {
 };
 let onKey = () => {};
 
+const drawer = document.getElementById("drawer");
+const links = [...drawer.querySelectorAll("a")];
+document.getElementById("settings").addEventListener("click", () => drawer.showModal());
+// The body fills the drawer, so a click on the dialog itself is one beside it.
+drawer.addEventListener("click", (e) => { if (e.target === drawer || e.target.closest("a, button")) drawer.close(); });
+
 function route() {
-  const page = PAGES[location.hash] ? location.hash : "#roots";
-  for (const a of document.querySelectorAll(".nav a")) {
+  const page = PAGES[location.hash] ? location.hash : FRONT;
+  drawer.close();
+  for (const a of links) {
     if (a.hash === page) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
+  const name = page === FRONT ? "" : links.find((a) => a.hash === page).querySelector("strong").textContent;
+  document.getElementById("here").textContent = name;
+  document.title = name ? `${name} · வேர்ச்சொல் Verchol` : "வேர்ச்சொல் Verchol";
   onKey = PAGES[page]();
 }
 
 addEventListener("hashchange", route);
 addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.("input")) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || drawer.open || e.target.closest?.("input")) return;
   onKey(e.key.toLowerCase());
 });
 route();

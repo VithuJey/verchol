@@ -80,17 +80,19 @@ Add `--literal` to any command to apply tie-breaker TB-01 exactly as the brief s
 
 ## Review page
 
-Lists the unclear roots, most used first, with what the dictionaries say. A button also asks the Tamil Etymological Dictionary (sorkuvai.tn.gov.in), which is shown but never decides ([D-19](docs/DECISIONS.md)). One click, or keys 1 to 4, settles a root and every word that waits for it. It also lists words with a Grantha letter that the sources call Tamil, and where the two dictionaries disagree, and looks up single words.
+The front page is a notepad that marks loanwords (**Notepad**, below). The settings button at the top right opens the other pages: **Look up a word**, and for review **Unclear roots**, **Grantha letters** and **Disagreements**.
+
+The review pages list the unclear roots, most used first, with what the dictionaries say. A button also asks the Tamil Etymological Dictionary (sorkuvai.tn.gov.in), which is shown but never decides ([D-19](docs/DECISIONS.md)). One click, or keys 1 to 4, settles a root and every word that waits for it. They also list words with a Grantha letter that the sources call Tamil, and where the two dictionaries disagree.
 
 ```bash
-verchol serve             # then open http://127.0.0.1:8000; the first list takes up to 20 seconds
+verchol serve             # then open http://127.0.0.1:8000; the first answer takes up to 20 seconds
 ```
 
 Decisions are appended to `data/reviews/origin.jsonl`. Commit that file to keep them. Answers from the Etymological Dictionary are kept in `data/sorkuvai/`.
 
 [foma](https://fomafst.github.io) is optional (`apt install foma`, `brew install foma`). With it, ThamizhiMorph also reads some pronouns and irregular verbs that the engine's own rules miss.
 
-**Check a text** is an empty page with a title, to type or paste on. It underlines foreign, hybrid and unclear words as you write; click one to see its meaning, where it comes from and which source says so.
+**Notepad** is an empty page with a title, to type or paste on. It underlines foreign, hybrid and unclear words as you write; click one to see its meaning, where it comes from and which source says so.
 
 A word that no source settles and that begins with ட, ர, ல, ய (not யா) or வோ counts as foreign, because no Tamil word begins so. A Sanskrit prefix such as உப is only shown as a hint.
 
