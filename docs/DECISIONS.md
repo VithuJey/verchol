@@ -253,8 +253,17 @@ Five more words built on these wait with them, among them பொக்கசம�
 
 ## D-23 The review page online is a snapshot (2026-12-24)
 
-The owner asked for the page on Netlify's free plan. Netlify functions are JavaScript, TypeScript or Go, so the engine cannot run there. The build runs the same engine once and writes all results as files (about 120 MB); no rule is written a second time in JavaScript.
+The owner asked for the page on Netlify's free plan. Netlify functions are JavaScript, TypeScript or Go, so the engine cannot run there. The build runs the same engine once and writes all results as files (about 120 MB); no rule that decides an origin is written a second time in JavaScript (D-24 has the one exception, for merging meanings).
 
 - Decisions are kept in Netlify Blobs, append-only, in the format of `data/reviews/origin.jsonl`. Each build reads them first. `scripts/pull_reviews.py` copies them into the repository, which stays the permanent record.
 - The page is public. Saving needs a passphrase, because a decision changes labels.
 - The build does not use ThamizhiMorph, so a listed word that could also be an inflected form shows only its own entry: பயில்வான் shows "wrestler" but not the verb பயில்.
+
+## D-24 Checking a whole text, also online (2026-12-24)
+
+The owner asked for a text area that shows the loanwords of a pasted paragraph. The review page has it as "Check a text".
+
+- With the engine it uses `POST /origin/words`, like the extension.
+- Online the browser removes endings itself, in `netlify/words.js`. The lists and patterns are exported from `endings.py` at build time; the control flow and the rule for several meanings (D-21) are written again there, and `test_site.py` checks that both give the same. The pasted text is not sent anywhere.
+- Compared with the engine without ThamizhiMorph: the same label for 8,000 of 8,000 listed words and 979 of 1,000 words of running text. The other 21 are unlisted compounds, which the browser does not split and shows as unclear.
+- "Unclear" is marked too, because a word that no source settles is not shown to be Tamil.

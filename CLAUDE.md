@@ -33,7 +33,7 @@ VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload
 - `config.py`: weights and thresholds from the theory brief v1.2. `neutral_mode` flag.
 - `dedr.py`, `translit.py`: Tier A cognate lookup in `data/dedr/` (D-12). `mtl.py`: Lexicon report for Gates 1 and 5 (D-14).
 - `origin.py`: Tamil/foreign/hybrid pipeline, DEDR first, then the Lexicon, then Wiktionary (`wiktionary.py`), always by meaning (D-16, D-17, D-20, D-21). Separate from the gates. `reviews.py`: the owner's decisions, append-only in `data/reviews/origin.jsonl`. `endings.py`: removes endings, accepting only listed stems (D-18). `morph.py`: ThamizhiMorph, used first where foma is installed. `sorkuvai.py`: Tamil Etymological Dictionary, shown to the reviewer only (D-19).
-- `page/`: the review page, plain HTML, CSS and JavaScript without a build step, on the `/origin/*` endpoints. Online (D-23): `scripts/build_site.py` writes the results as files, `netlify/snapshot.js` answers in place of the engine, `netlify/functions/reviews.mjs` keeps decisions (`npm test`).
+- `page/`: the review page, plain HTML, CSS and JavaScript without a build step, on the `/origin/*` endpoints. Online (D-23): `scripts/build_site.py` writes the results as files, `netlify/snapshot.js` answers in place of the engine, `netlify/words.js` removes endings there (D-24, change it together with `endings.py`), `netlify/functions/reviews.mjs` keeps decisions (`npm test`).
 - `store.py`: SQLite property graph (`schema.sql`), overrides log, review workflow. `api.py`: FastAPI. `cypher.py`, `cli.py`.
 - `engine/cypher/`: Neo4j schema and queue query templates. Keep them in step with `store.py`.
 - `data/seed/benchmarks.jsonl`: the six benchmark words. `docs/DECISIONS.md`: every rule the brief left open.

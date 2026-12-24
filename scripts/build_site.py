@@ -19,7 +19,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engine"))
 
-from verchol.origin import Decision, OriginEngine, Sense, bare_stem  # noqa: E402
+from verchol import endings, translit  # noqa: E402
+from verchol.origin import GRANTHA, Decision, Label, OriginEngine, Sense, bare_stem  # noqa: E402
 from verchol.reviews import ReviewLog  # noqa: E402
 from verchol.sorkuvai import EtymologicalDictionary  # noqa: E402
 
@@ -66,6 +67,58 @@ def write_shards(folder: Path, count: int, records: Iterable[tuple[str, Any]]) -
     return n
 
 
+def rules() -> dict[str, Any]:
+    """The lists and patterns of endings.py and translit.py, for netlify/words.js."""
+    return {
+        "translit": {"vowels": translit.VOWELS, "signs": translit.SIGNS, "consonants": translit.CONSONANTS,
+                     "pulli": translit.PULLI},
+        "cases": endings._CASES, "clitics": endings._CLITICS, "fused": endings._FUSED,
+        "irregular": endings._IRREGULAR, "min_stem": endings.MIN_STEM, "vowel": endings.VOWEL,
+        "strong": endings._STRONG.pattern, "weak": endings._WEAK.pattern,
+        "after_past": endings._AFTER_PAST.pattern, "helpers": endings._HELPERS.pattern, "grantha": GRANTHA.pattern,
+    }
+
+
+def text_index(engine: OriginEngine) -> dict[str, Any]:
+    """Every spelling with its label, one per line, so that a whole text is checked with one download."""
+    labels = [x.value for x in Label if x not in (Label.UNCLEAR, Label.BY_MEANING)]
+    languages: dict[str, int] = {"": 0}
+    sources: dict[str, int] = {"": 0}
+
+    def number(n: int) -> str:
+        digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+        return (number(n // 36) if n >= 36 else "") + digits[n % 36]
+
+    def group(kind: str, senses: list[Sense], main: int) -> str:
+        label = engine._overall("", senses, "", main).label
+        d = next((s.decision for s in senses if s.decision.label == label), None)
+        language = d.language if d else ""
+        source = d.evidence[0].source if d and d.evidence else ""
+        mask = sum(1 << labels.index(x) for x in {s.decision.label.value for s in senses} & set(labels))
+        return ",".join((kind + "01"[senses[main].decision.label == Label.UNCLEAR], number(mask),
+                         number(languages.setdefault(language, len(languages))),
+                         number(sources.setdefault(source, len(sources)))))
+
+    def meanings(found: list[int]) -> tuple[list[Sense], int]:
+        main = engine._main(found)
+        return [s for i in found for s in engine._meanings(i)], sum(len(engine._meanings(i)) for i in found[:main])
+
+    lines = []
+    for word, found in sorted(((w, sorted(f)) for w, f in engine.by_stem.items()), key=lambda x: x[1][0]):
+        senses, main = meanings(found)
+        kinds = {i: engine._kind(engine.entries[i])[0] for i in found}
+        groups = [[i for i in found if kinds[i] == "n"], [i for i in found if kinds[i] != "n"]]
+        codes = [group("n" if kinds[g[0]] == "n" else "b" if len({kinds[i] for i in g}) > 1 else kinds[g[0]], *meanings(g))
+                 for g in sorted((g for g in groups if g), key=min)]
+        lines.append(" ".join([word, "01"[senses[main].decision.label == Label.UNCLEAR], *codes]))
+    for (_, verb), word in sorted(engine.wiktionary.settling.items(), key=lambda x: x[1]):
+        if word not in engine.by_stem:
+            r = engine.decide(word)
+            lines.append(f"{word} 0 {group('y' if verb else 'x', list(r.senses), 0)}")
+    return {"rules": rules(), "labels": labels, "languages": list(languages), "sources": list(sources),
+            "words": "\n".join(lines)}
+
+
 def build(engine: OriginEngine, etymology: EtymologicalDictionary, out: Path) -> dict[str, int]:
     page = ROOT / "engine" / "verchol" / "page"
     if out.exists():
@@ -73,7 +126,8 @@ def build(engine: OriginEngine, etymology: EtymologicalDictionary, out: Path) ->
             raise SystemExit(f"{out} holds something else; choose another folder")
         shutil.rmtree(out)
     shutil.copytree(page, out)
-    shutil.copy(ROOT / "netlify" / "snapshot.js", out)
+    for name in ("snapshot.js", "words.js"):
+        shutil.copy(ROOT / "netlify" / name, out)
     index = (out / "index.html").read_text(encoding="utf-8")
     tag = '<script type="module" src="app.js"></script>'
     assert tag in index
@@ -90,6 +144,7 @@ def build(engine: OriginEngine, etymology: EtymologicalDictionary, out: Path) ->
             rows.append({"id": key, "form": form, "gloss": gloss, "words": words})
             ids.add(key)
         write(data / f"{name}.json", rows)
+    write(data / "text.json", text_index(engine))
     checks = engine.checks()
     write(data / "checks.json", [{"id": s.id, "form": s.headword, "gloss": s.gloss} for s in checks])
     # an unclear word can also be opened from the root it waits for
@@ -106,7 +161,8 @@ def build(engine: OriginEngine, etymology: EtymologicalDictionary, out: Path) ->
 
     def word(form: str) -> dict[str, Any]:
         r = engine.decide(form)
-        return {"word": form, "label": r.label, "senses": [sense(s) for s in r.senses], "note": r.note}
+        verb = {s.id: s.id in engine.by_id and engine.entries[engine.by_id[s.id]].verb for s in r.senses}
+        return {"word": form, "label": r.label, "senses": [{**sense(s), "verb": verb[s.id]} for s in r.senses], "note": r.note}
 
     return {"questions": write_shards(data / "questions", FILES["questions"], ((k, question(k)) for k in sorted(ids))),
             "words": write_shards(data / "words", FILES["words"], ((w, word(w)) for w in engine.words()))}

@@ -18,7 +18,7 @@
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1rem/1.5 var(--ui); }
 h1, h2, h3, p, ol, ul { margin: 0; padding: 0; }
 ol, ul { list-style: none; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: 0.5; }
 a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 0.2em; }
@@ -110,6 +110,18 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 .lookup form div { display: flex; gap: 0.6rem; margin-bottom: 2.5rem; }
 .lookup input { flex: 1; font: 1.4rem/1.5 var(--text); }
 .lookup form button { padding: 0.5rem 1.3rem; border: 0; border-radius: 4px; background: var(--ink); color: #fff; font-weight: 600; }
+.lookup textarea { display: block; width: 100%; padding: 0.7rem 0.9rem; border: 1px solid var(--soft); border-radius: 4px; background: var(--paper); font: 1.2rem/1.7 var(--text); resize: vertical; }
+.lookup form .send { align-items: center; margin-top: 0.7rem; }
+.text { margin-block: 1.25rem 2.5rem; font: 1.3rem/2.1 var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.text .mark { cursor: pointer; }
+.lookup section h2 { margin: 2rem 0 0.4rem; font-size: 1.05rem; font-weight: 650; }
+.found { border-top: 1px solid var(--line); }
+.found summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; padding: 0.6rem 0; cursor: pointer; }
+.found summary::before { content: "+"; width: 0.7rem; color: var(--soft); }
+.found[open] summary::before { content: "−"; }
+.found summary:hover { background: var(--shade); }
+.found summary .mark { font-size: 1.2rem; }
+.found .senses { margin: 0.4rem 0 1.5rem 1.7rem; }
 .note { margin-left: 0.75rem; color: var(--soft); }
 .senses { display: grid; gap: 2rem; margin-top: 2rem; }
 .senses .sense + .sense { margin-top: 0; }

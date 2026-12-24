@@ -1,11 +1,18 @@
 import importlib.util
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
+
 from verchol.dedr import DedrLexicon
+from verchol.endings import strip
 from verchol.mtl import MtlLexicon
 from verchol.origin import OriginEngine
 from verchol.sorkuvai import EtymologicalDictionary
+from verchol.translit import translit
+from verchol.wiktionary import Wiktionary
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 
@@ -40,3 +47,51 @@ def test_every_listed_item_has_a_question(tmp_path):
     for x in items:
         shard = data / "questions" / f"{site.shard(x['id'], site.FILES['questions'])}.json"
         assert json.loads(shard.read_text(encoding="utf-8"))[x["id"]]["form"] == x["form"]
+
+
+ROOT = SCRIPTS.parent
+
+
+def in_node(code, given):
+    """Run JavaScript on netlify/words.js; the result is what it writes."""
+    if not (node := shutil.which("node")):
+        pytest.skip("needs Node.js")
+    source = f"""import {{ readFileSync }} from "node:fs";
+        import * as words from {json.dumps((ROOT / "netlify" / "words.js").as_uri())};
+        const given = JSON.parse(readFileSync(0, "utf8"));
+        process.stdout.write(JSON.stringify(({code})(words, given)));"""
+    done = subprocess.run([node, "--input-type=module", "-e", source], input=json.dumps(given), capture_output=True,
+                          text=True, encoding="utf-8", check=True)
+    return json.loads(done.stdout)
+
+
+def test_the_browser_removes_the_same_endings():
+    """words.txt: 400 words from Tamil Wikipedia's running text."""
+    engine = OriginEngine(MtlLexicon.load(ROOT / "data" / "mtl"), DedrLexicon([]))
+    words = (Path(__file__).parent / "words.txt").read_text(encoding="utf-8").split()
+    here = [strip(translit(w), lambda s, kind: (s, kind) in engine.kinds) for w in words]
+    there = in_node("""(w, g) => { const kinds = new Set(g.kinds); const strip = w.stripper(g.rules);
+        return g.words.map((x) => strip(w.translit(x, g.rules.translit), (s, k) => kinds.has(s + " " + k))); }""",
+        {"rules": script("build_site").rules(), "kinds": [" ".join(k) for k in engine.kinds], "words": words})
+    assert sum(1 for x in here if x) > 200
+    assert [set(map(tuple, x)) for x in there] == [set(x) for x in here]
+
+
+def test_the_browser_gives_the_same_labels():
+    def rec(page, head, gloss, language=None):
+        r = {"headword": head, "translit": translit(head.split("-")[0].rstrip("¹²")), "gloss": gloss, "url": f"https://x/?page={page}"}
+        return r | ({"certainty": "certain", "origin": [{"language": language, "form": "x"}]} if language else {})
+
+    dedr = [{"entry": str(n), "url": "u", "forms": [{"language": "Tamil", "form": form, "gloss": gloss}]}
+            for n, form, gloss in ((1, "pūcai", "cat"), (2, "vāṅku", "to buy"), (3, "maram", "tree"))]
+    wiktionary = [{"word": "பஸ்", "pos": "noun", "gloss": "bus", "etymology": "Borrowed from English bus.", "url": "u"}]
+    engine = OriginEngine(MtlLexicon([
+        rec(900, "பூசை¹", "Cat"), rec(900, "பூசை²", "Worship", "Sanskrit"), rec(901, "காலம்", "Time", "Sanskrit"),
+        rec(902, "வாங்கு-தல்", "To buy"), rec(902, "வாங்கு", "Bench", "Portuguese"), rec(903, "மரம்", "Tree"),
+        rec(904, "அகம்", "House")]), DedrLexicon(dedr), None, (), Wiktionary(wiktionary))
+    words = "பூசைகள் பூசை காலத்தில் காலம் வாங்கு வாங்கினான் வாங்குகள் மரங்களை அகம் அகத்தில் ஜகம் கிகி".split()
+    there = in_node("(w, g) => g.words.map(w.reader(g.index))", {"index": script("build_site").text_index(engine), "words": words})
+    here = [engine.decide(w) for w in words]
+    assert [x["label"] for x in there] == [r.label.value for r in here]
+    assert {r.label.value for r in here} == {"by_meaning", "foreign", "tamil", "unclear"}
+    assert there[2]["language"] == "Sanskrit" and there[2]["source"] == "Madras Tamil Lexicon"

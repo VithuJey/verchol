@@ -1,6 +1,8 @@
 // On the website there is no engine: app.js asks this file, which reads the results that
 // scripts/build_site.py wrote and keeps decisions through netlify/functions/reviews.mjs.
 
+import { reader } from "./words.js";
+
 const PASSPHRASE = "verchol-passphrase";
 const files = new Map(); // address -> promise of its content
 let decided; // item -> label, saved since this snapshot was made or before
@@ -39,6 +41,27 @@ async function find(kind, key) {
   return (await once(`data/${kind}/${shard(key, count)}.json`))[key];
 }
 
+let words; // promise of the function that labels any word
+const label = () => (words ??= once("data/text.json").then(reader).catch((e) => {
+  words = undefined;
+  throw e;
+}));
+
+/** One word with all its meanings, as the engine's /origin/words/{word}. */
+async function lookUp(word) {
+  const listed = await find("words", word);
+  if (listed) return listed;
+  const result = (await label())(word);
+  if (result.stems.length) {
+    const senses = await Promise.all(result.stems.map(async ([stem, verb]) =>
+      (await find("words", stem)).senses.filter((s) => s.verb === verb || s.id.startsWith("word:"))));
+    return { word, label: result.label, senses: senses.flat(), note: "ending removed" };
+  }
+  const evidence = result.label === "foreign" ? [{ source: "Spelling", entry: word, says: "Grantha letter", url: "" }] : [];
+  const decision = { label: result.label, language: "", parts: [], evidence, check: "" };
+  return { word, label: result.label, senses: [{ id: `word:${word}`, headword: word, gloss: "", decision }], note: "in none of the dictionaries" };
+}
+
 async function call(path, body) {
   const url = new URL(path, "https://x/");
   const [, kind, word] = url.pathname.slice(1).split("/");
@@ -53,8 +76,9 @@ async function call(path, body) {
     return question;
   }
   if (kind === "words") {
-    const key = decodeURIComponent(word).normalize("NFC");
-    return (await find("words", key)) ?? { word: key, label: "unclear", senses: [], note: "not listed in this form; try it without endings" };
+    if (!body) return lookUp(decodeURIComponent(word).normalize("NFC"));
+    const labelled = await label();
+    return Object.fromEntries(body.words.map((w) => [w, labelled(w)]));
   }
   if (kind === "reviews") {
     const saved = await read("api/reviews", {

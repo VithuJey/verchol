@@ -313,9 +313,116 @@ function lookUp() {
   };
   main.className = "lookup";
   main.replaceChildren(
-    h("form", { onsubmit: submit }, h("label", { for: "word" }, site ? "Tamil word, without endings" : "Tamil word, with or without endings"), h("div", {}, input, button)),
+    h("form", { onsubmit: submit }, h("label", { for: "word" }, "Tamil word, with or without endings"), h("div", {}, input, button)),
     out);
   input.focus();
+  return () => {};
+}
+
+// Labels in the order of the list below a checked text. Tamil words are not listed.
+const GROUPS = [
+  ["Foreign and hybrid", ["foreign", "foreign_or_hybrid", "hybrid"]],
+  ["Depends on the meaning", ["by_meaning"]],
+  ["From another Dravidian language", ["other_dravidian"]],
+  ["Unclear", ["unclear"]],
+];
+const BATCH = 2000;
+let text = ""; // kept while the page is open
+
+function checkText() {
+  const area = h("textarea", { id: "text", lang: "ta", rows: "7", oninput: () => { text = area.value; } });
+  area.value = text;
+  const button = h("button", {}, "Check");
+  const status = h("div", { role: "status" });
+  const out = h("div", {});
+
+  const row = (word, r, times) => {
+    const body = h("div", { class: "senses" });
+    const load = async () => {
+      if (!box.open || body.childElementCount) return;
+      body.replaceChildren(h("p", { class: "none" }, "Loading."));
+      try {
+        const full = await call(`origin/words/${encodeURIComponent(word)}`);
+        body.replaceChildren(...full.senses.map((s) => senseCard(s)));
+      } catch (e) {
+        body.replaceChildren();
+        box.open = false;
+        status.replaceChildren(h("p", { class: "error" }, e.message));
+      }
+    };
+    const box = h("details", { class: "found", ontoggle: load }, h("summary", {},
+      h("span", { class: `mark ${r.label}`, lang: "ta" }, word),
+      verdict(r.label, r.language),
+      h("span", { class: "none" }, [r.source, times > 1 && `${number(times)} times`].filter(Boolean).join(", "))), body);
+    return box;
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const pieces = []; // plain text, or [as written, word]
+    const times = new Map();
+    let end = 0;
+    // Zero-width joiners inside a word are typing marks, not letters.
+    for (const m of text.matchAll(/[\u0B82-\u0BD7][\u0B82-\u0BD7\u200B-\u200D]*/g)) {
+      const word = m[0].replace(/[\u200B-\u200D]/g, "").normalize("NFC");
+      pieces.push(text.slice(end, m.index), [m[0], word]);
+      end = m.index + m[0].length;
+      times.set(word, (times.get(word) ?? 0) + 1);
+    }
+    pieces.push(text.slice(end));
+    if (!times.size) {
+      out.replaceChildren();
+      status.replaceChildren(h("p", { class: "error" }, "There is no Tamil word in this text."));
+      return;
+    }
+    button.disabled = true;
+    status.replaceChildren(h("p", { class: "loading" }, site ? "Checking." : "Checking. The first time takes up to 20 seconds."));
+    try {
+      const words = [...times.keys()];
+      const found = {};
+      for (let i = 0; i < words.length; i += BATCH) {
+        Object.assign(found, await call("origin/words", { words: words.slice(i, i + BATCH) }));
+      }
+      for (const r of Object.values(found)) {
+        r.source ??= r.evidence[0]?.source ?? "";
+        if (r.label === "by_meaning") r.language = r.source = ""; // each meaning has its own
+      }
+      const rows = new Map();
+      const groups = GROUPS.map(([title, labels]) => {
+        const here = words.filter((w) => labels.includes(found[w]?.label));
+        for (const w of here) rows.set(w, row(w, found[w], times.get(w)));
+        return here.length > 0 && h("section", {}, h("h2", {}, `${title} (${number(here.length)})`), here.map((w) => rows.get(w)));
+      });
+      const count = (labels) => words.filter((w) => labels.includes(found[w]?.label)).length;
+      const show = (w) => {
+        const box = rows.get(w);
+        box.open = true;
+        box.scrollIntoView({ block: "center" });
+        box.querySelector("summary").focus({ preventScroll: true });
+      };
+      status.replaceChildren(h("p", { class: "lead" },
+        `Different words: ${number(words.length)}. `,
+        [["foreign or hybrid", GROUPS[0][1]], ["depending on the meaning", ["by_meaning"]], ["from another Dravidian language", ["other_dravidian"]],
+          ["Tamil", ["tamil"]], ["unclear", ["unclear"]]]
+          .map(([name, labels]) => [count(labels), name]).filter(([n]) => n > 0).map(([n, name]) => `${number(n)} ${name}`).join(", "), "."));
+      out.replaceChildren(
+        h("p", { class: "text", lang: "ta" }, pieces.map((p) => (typeof p === "string" ? p
+          : rows.has(p[1]) ? h("span", { class: `mark ${found[p[1]].label}`, title: LABELS[found[p[1]].label], onclick: () => show(p[1]) }, p[0]) : p[0]))),
+        ...groups.filter(Boolean));
+    } catch (x) {
+      out.replaceChildren();
+      status.replaceChildren(h("p", { class: "error" }, x.message));
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  main.className = "lookup";
+  main.replaceChildren(
+    h("form", { onsubmit: submit }, h("label", { for: "text" }, "Paste a Tamil text to see its loanwords"), area,
+      h("div", { class: "send" }, button, site && h("span", { class: "none" }, "Your text stays in this browser."))),
+    status, out);
+  area.focus();
   return () => {};
 }
 
@@ -323,6 +430,7 @@ const PAGES = {
   "#roots": () => review("origin/queue", "Nothing is waiting for you."),
   "#grantha": () => review("origin/grantha", "No word with a Grantha letter is waiting for you."),
   "#disagreements": () => review("origin/checks", "The dictionaries have no open disagreements."),
+  "#text": checkText,
   "#word": lookUp,
 };
 let onKey = () => {};

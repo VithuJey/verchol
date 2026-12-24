@@ -90,6 +90,8 @@ Decisions are appended to `data/reviews/origin.jsonl`. Commit that file to keep 
 
 [foma](https://fomafst.github.io) is optional (`apt install foma`, `brew install foma`). With it, ThamizhiMorph also reads some pronouns and irregular verbs that the engine's own rules miss.
 
+**Check a text** marks the foreign and hybrid words of a pasted text and names the source of each.
+
 ### On Netlify
 
 `netlify.toml` puts the review page online. Netlify does not run Python for visitors, so `scripts/build_site.py` writes every result as plain files, and one small function keeps the decisions.
@@ -104,7 +106,7 @@ Anyone with the address can read the page; only the passphrase saves decisions. 
 VERCHOL_PASSPHRASE='...' python scripts/pull_reviews.py https://<your-site>.netlify.app
 ```
 
-The online page looks words up without their endings, and the extension still needs `verchol serve`.
+Online, a compound that no dictionary lists shows as unclear, because only the engine splits those. The extension still needs `verchol serve`.
 
 ## Review workflow of the five gates
 
