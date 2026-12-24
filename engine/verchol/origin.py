@@ -1,4 +1,4 @@
-"""Is a word Tamil, foreign or hybrid, and which source says so? (DECISIONS.md D-16, D-17)
+"""Is a word Tamil, foreign or hybrid, and which source says so? (DECISIONS.md D-16, D-17, D-20, D-21)
 
 Runs beside the five gates and changes nothing in them. For each Lexicon entry,
 the first source that answers decides:
@@ -7,7 +7,8 @@ the first source that answers decides:
 1. DEDR, matched by spelling *and* meaning;
 2. the Lexicon's printed origin, followed back to the last root, part by part;
 3. the Lexicon's asterisk on words of non-Tamil origin (pages 1-506);
-4. a Grantha letter: foreign, language not claimed.
+4. Wiktionary, matched by spelling and meaning;
+5. a Grantha letter: foreign, language not claimed.
 
 What no source settles is ``UNCLEAR`` and names what it waits for, so that one
 review of a root settles every word built on it.
@@ -30,6 +31,9 @@ from .endings import strip
 from .morph import ThamizhiMorph
 from .mtl import MtlLexicon
 from .translit import translit
+from .wiktionary import SOURCE as WIKTIONARY
+from .wiktionary import Wiktionary
+from .wiktionary import origin as wiktionary_origin
 
 LEXICON = "Madras Tamil Lexicon"
 LAST_STARRED_PAGE = 506  # Lexicon, plan of the work, I.3
@@ -41,17 +45,19 @@ class Label(str, Enum):
     FOREIGN = "foreign"
     HYBRID = "hybrid"  # a foreign part and a Tamil (or Dravidian) one
     FOREIGN_OR_HYBRID = "foreign_or_hybrid"  # only the asterisk says so
+    BY_MEANING = "by_meaning"  # of a spelling only: its meanings have different origins
     UNCLEAR = "unclear"
 
 
 DRAVIDIAN_LANGUAGES = {"Telugu", "Kannada", "Old Kannada", "Malayalam", "Tulu", "Kurukh", "Coorgee", "Gondi"}
 GRANTHA = re.compile("[ஜஶஷஸஹ]|க்ஷ")
+TWO_ORIGINS = "DEDR lists a later meaning, the Lexicon calls the main one a loan"
 SETTLED = {Label.TAMIL, Label.DRAVIDIAN, Label.FOREIGN, Label.HYBRID}
 
 
 @dataclass(frozen=True)
 class Evidence:
-    source: str  # "DEDR", LEXICON, "Spelling", "Owner's review"
+    source: str  # "DEDR", LEXICON, WIKTIONARY, "Spelling", "Owner's review"
     entry: str  # "4885", "மீன்²"
     says: str
     url: str = ""
@@ -94,7 +100,7 @@ class WordResult:
 
 @dataclass(frozen=True)
 class Question:
-    """One thing the owner can settle, with what both dictionaries print about it."""
+    """One thing the owner can settle, with what the dictionaries print about it."""
 
     id: str
     form: str
@@ -102,6 +108,7 @@ class Question:
     waiting: tuple[Sense, ...]  # the first 50 of them
     lexicon: tuple[Sense, ...]
     dedr: tuple[Evidence, ...]
+    wiktionary: tuple[Evidence, ...] = ()
 
 
 @dataclass
@@ -187,8 +194,8 @@ def _meaning(*texts: str) -> frozenset[str]:
 
 class OriginEngine:
     def __init__(self, mtl: MtlLexicon, dedr: DedrLexicon, morph: ThamizhiMorph | None = None,
-                 reviews: Iterable[dict[str, Any]] = ()):
-        self.dedr, self.morph = dedr, morph
+                 reviews: Iterable[dict[str, Any]] = (), wiktionary: Wiktionary | None = None):
+        self.dedr, self.morph, self.wiktionary = dedr, morph, wiktionary or Wiktionary([])
         self.entries: list[_Entry] = []
         self.by_id: dict[str, int] = {}
         self.by_stem: dict[str, list[int]] = defaultdict(list)
@@ -230,10 +237,11 @@ class OriginEngine:
 
     @classmethod
     def load(cls, dedr: str | Path, mtl: str | Path, morph: str | Path | None = None,
-             reviews: Iterable[dict[str, Any]] = ()) -> OriginEngine:
+             reviews: Iterable[dict[str, Any]] = (), wiktionary: str | Path | None = None) -> OriginEngine:
         """``morph`` is used only where foma is installed."""
         use_morph = morph and shutil.which("flookup")
-        return cls(MtlLexicon.load(mtl), DedrLexicon.load(dedr), ThamizhiMorph(morph) if use_morph else None, reviews)
+        return cls(MtlLexicon.load(mtl), DedrLexicon.load(dedr), ThamizhiMorph(morph) if use_morph else None, reviews,
+                   Wiktionary.load(wiktionary) if wiktionary else None)
 
     @staticmethod
     def _kind(e: _Entry) -> str:
@@ -267,7 +275,7 @@ class OriginEngine:
         return key in self.by_id if kind == "mtl" else kind in ("part", "which", "word") and bool(rest)
 
     def decide(self, word: str) -> WordResult:
-        """Every dictionary word behind a spelling, inflected or not, and one label if they agree."""
+        """Every dictionary word behind a spelling, inflected or not, and one label for them all (``_overall``)."""
         found = list(self.by_stem.get(word, ()))
         if self.morph:
             for a in self.morph.analyse(word):
@@ -282,12 +290,35 @@ class OriginEngine:
             if found:
                 note = "ending removed"
         if found:
-            senses = tuple(self._sense(i) for i in found)
-            labels = {s.decision.label for s in senses}
-            if len(labels) == 1:
-                return WordResult(word, labels.pop(), senses, note)
-            return WordResult(word, Label.UNCLEAR, senses, "the answer depends on the meaning")
+            found = sorted(found)
+            main = self._main(found)
+            before = [s for i in found[:main] for s in self._meanings(i)]
+            return self._overall(word, before + [s for i in found[main:] for s in self._meanings(i)], note, len(before))
         return self._unlisted(word)
+
+    @staticmethod
+    def _overall(word: str, senses: list[Sense], note: str = "", main: int = 0) -> WordResult:
+        """One label for a spelling with several meanings (D-21).
+
+        Settled meanings decide, unless the main one is not among them: a rarer meaning
+        must not speak for it.
+        """
+        unclear = [s for s in senses if s.decision.label == Label.UNCLEAR]
+        labels = {s.decision.label for s in senses} - {Label.UNCLEAR}
+        if len(labels) > 1 and labels - {Label.FOREIGN_OR_HYBRID} in ({Label.FOREIGN}, {Label.HYBRID}):
+            labels = {Label.FOREIGN_OR_HYBRID}
+        notes = [note] if note else []
+        if len(labels) > 1:
+            label = Label.BY_MEANING
+        elif labels and senses[main] not in unclear:
+            label = labels.pop()
+            if unclear:
+                notes.append(f"{len(unclear)} other meaning{'s are' if unclear[1:] else ' is'} unclear")
+        else:
+            label = Label.UNCLEAR
+            if labels:
+                notes.append("the main meaning is unclear")
+        return WordResult(word, label, tuple(senses), "; ".join(notes))
 
     def decide_all(self, words: list[str]) -> list[WordResult]:
         """Many words at once, for a whole page."""
@@ -331,8 +362,12 @@ class OriginEngine:
         else:
             roman, found = translit(_head(form)[0]), self._targets(form)
         waiting = [i for i, e in enumerate(self.entries) if key in self._decide(i).waits_for and e.id != key]
-        return Question(key, form, len(waiting), tuple(self._sense(i) for i in waiting[:50]), tuple(self._sense(i) for i in found), tuple(
-            self._cite_dedr(n, f) for n, f, _ in self.dedr_meaning.get(dedr_key(roman), [])))
+        words = {self.entries[i].stem for i in found} or {_head(form)[0]}
+        return Question(
+            key, form, len(waiting), tuple(self._sense(i) for i in waiting[:50]), tuple(self._sense(i) for i in found),
+            tuple(self._cite_dedr(n, f) for n, f, _ in self.dedr_meaning.get(dedr_key(roman), [])),
+            tuple(self._cite_wiktionary(r, gloss=True) for w in sorted(words)
+                  for r in self.wiktionary.by_word.get(w, ()) if r.get("etymology")))
 
     def unsettled(self) -> int:
         return sum(self._decide(i).label not in SETTLED for i in range(len(self.entries)))
@@ -358,10 +393,27 @@ class OriginEngine:
     def _cite_dedr(self, n: str, f: dict[str, Any]) -> Evidence:
         return Evidence("DEDR", n, f"{f['form']}: {f.get('gloss', '')}", self.dedr.entries[n].get("url", ""))
 
+    @staticmethod
+    def _cite_wiktionary(r: dict[str, Any], gloss: bool = False) -> Evidence:
+        says = r.get("etymology") or "from " + ", ".join(o["language"] for o in r["origin"])
+        return Evidence(WIKTIONARY, r["word"], f"{r['gloss']}: {says}" if gloss else says, r["url"])
+
     def _sense(self, i: int) -> Sense:
         e = self.entries[i]
         return Sense(e.id, e.r["headword"], e.r.get("gloss", "") or f"see {e.r['see']}" if "see" in e.r
                      else e.r.get("gloss", ""), self._decide(i))
+
+    def _meanings(self, i: int) -> list[Sense]:
+        """An entry whose meanings have two origins is shown as two: மணி "gem" is a loan in the
+        Lexicon, "bell" is Dravidian in DEDR. Compounds built on it still wait for the owner."""
+        s = self._sense(i)
+        if s.decision.check != TWO_ORIGINS:
+            return [s]
+        lexicon, dedr = s.decision.evidence
+        language = self.entries[i].r["origin"][0].get("language", "")
+        return [Sense(s.id, s.headword, s.gloss, Decision(Label.FOREIGN, (lexicon,), language)),
+                Sense(s.id, s.headword, dedr.says.partition(": ")[2], Decision(
+                    Label.FOREIGN if self.dedr.entries[dedr.entry].get("appendix") else Label.TAMIL, (dedr,)))]
 
     def _decide(self, i: int) -> Decision:
         if i not in self._done:
@@ -459,6 +511,8 @@ class OriginEngine:
             d = Decision(Label.TAMIL, (self._cite(e, f"Dravidian cognates: {names}"),))
         if d is None or d.label == Label.UNCLEAR:
             d = self._asterisk(e, d) or d
+        if d is None or (d.label in (Label.UNCLEAR, Label.FOREIGN_OR_HYBRID) and not d.parts):
+            d = self._wiktionary(e, d) or d
         if (d is None or d.label == Label.UNCLEAR) and not (d and d.parts) and GRANTHA.search(e.stem):
             d = self._grantha(e.stem)
         d = d or Decision(Label.UNCLEAR, waits_for=frozenset({e.id}))
@@ -478,7 +532,7 @@ class OriginEngine:
                     self._cite(e, f"from {e.r['origin'][0]['language']} {e.r['origin'][0].get('form', '')}".strip()),
                     self._cite_dedr(n, f)),
                     waits_for=frozenset({e.id}),
-                    check="DEDR lists a later meaning, the Lexicon calls the main one a loan"), ""
+                    check=TWO_ORIGINS), ""
         if not same:
             others = "; ".join(f"DEDR {n}: {f.get('gloss', 'no meaning given')}" for n, f, _ in hits[:3])
             return None, f"DEDR has the spelling with another meaning: {others}" if hits else ""
@@ -492,6 +546,36 @@ class OriginEngine:
             says += f" / {note}"
         return Decision(Label.TAMIL if native else Label.FOREIGN,
                         (Evidence("DEDR", n, says, record.get("url", "")),)), ""
+
+    @staticmethod
+    def _same_word(e: _Entry, r: dict[str, Any]) -> bool:
+        """First meanings only: Wiktionary often lists the meanings of several Lexicon words
+        under one origin, as "pot" and "lotus" for சட்டி."""
+        def opening(text: str) -> str:
+            return re.split("[,;.(]", text.lower())[0].strip()
+
+        return (r["pos"] == "verb") == e.verb and bool(
+            _meaning(r["gloss"]) & e.first or opening(r["gloss"]) == opening(e.r.get("gloss", "")) != "")
+
+    def _main(self, found: list[int]) -> int:
+        """Which of the entries is the usual meaning: Wiktionary's first, or else the first listed.
+        The Lexicon's numbers do not say; its ஒரு¹ is "sheep"."""
+        for r in self.wiktionary.by_word.get(self.entries[found[0]].stem, ()):
+            for n, i in enumerate(found):
+                if self._same_word(self.entries[i], r):
+                    return n
+        return 0
+
+    def _wiktionary(self, e: _Entry, d: Decision | None) -> Decision | None:
+        same = [r for r in self.wiktionary.by_word.get(e.stem, ()) if self._same_word(e, r)]
+        found = {o for r in same if (o := wiktionary_origin(r))}
+        if len({label for label, _ in found}) != 1:
+            return None
+        r = next(r for r in same if wiktionary_origin(r))
+        label, language = wiktionary_origin(r)
+        if label != Label.FOREIGN and (GRANTHA.search(e.stem) or d and d.label == Label.FOREIGN_OR_HYBRID):
+            return None  # the Lexicon's asterisk and the spelling say it is not Tamil
+        return Decision(Label(label), (*(d.evidence if d else ()), self._cite_wiktionary(r)), language)
 
     @staticmethod
     def _printed_foreign(r: dict[str, Any]) -> bool:
@@ -673,6 +757,8 @@ class OriginEngine:
         if hits and not any(self.dedr.entries[n].get("appendix") for n in hits):
             d = Decision(Label.TAMIL, tuple(self._cite_dedr(n, f) for n, f in hits.items()))
             return WordResult(word, d.label, (Sense(f"word:{word}", word, "", d),), "matched by spelling only")
+        if by_wiktionary := self._by_wiktionary(word):
+            return by_wiktionary
         splits = self._splits(word)
         labels = {d.label for d in splits}
         if len(labels) == 1 and labels <= SETTLED:
@@ -680,7 +766,24 @@ class OriginEngine:
                               "not listed: split into listed words")
         d = self._grantha(word) if GRANTHA.search(word) else Decision(
             Label.UNCLEAR, waits_for=frozenset({f"word:{word}"}))
-        return WordResult(word, d.label, (Sense(f"word:{word}", word, "", d),), "in neither dictionary")
+        return WordResult(word, d.label, (Sense(f"word:{word}", word, "", d),), "in none of the dictionaries")
+
+    def _by_wiktionary(self, word: str) -> WordResult | None:
+        """A word only Wiktionary lists, mostly a recent loan, with or without endings."""
+        found, note = {word}, ""
+        if word not in self.wiktionary.settling.values():
+            settling = self.wiktionary.settling
+            found = {settling[s, verb] for s, verb in strip(
+                translit(word), lambda s, kind: (s, kind != "noun") in settling)}
+            note = "ending removed"
+        senses = []
+        for w in sorted(found):
+            for r in self.wiktionary.by_word[w]:
+                o = wiktionary_origin(r)
+                d = Decision(Label(o[0]), (self._cite_wiktionary(r),), o[1]) if o else Decision(
+                    Label.UNCLEAR, waits_for=frozenset({f"word:{word}"}))
+                senses.append(Sense(f"word:{word}", w, r["gloss"], d))
+        return self._overall(word, senses, note) if senses else None
 
     def _splits(self, word: str) -> list[Decision]:
         """Two listed words with a joining letter or none; only the most even splits.

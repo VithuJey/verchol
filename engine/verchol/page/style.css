@@ -8,6 +8,7 @@
   --other_dravidian: #2b58ab;
   --foreign: #a52a4d;
   --unclear: #7b8883;
+  --by-meaning: #8a5a00;
   --ui: "Anek Tamil", system-ui, sans-serif;
   --text: "Tiro Tamil", "Noto Serif Tamil", serif;
   color-scheme: light;
@@ -42,6 +43,8 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 .foreign { --c: var(--foreign); }
 .unclear { --c: var(--unclear); }
 .mark.unclear { border-bottom-style: dotted; }
+.by_meaning { --c: var(--by-meaning); }
+.mark.by_meaning { border-bottom-style: dashed; }
 .hybrid, .foreign_or_hybrid { --c: var(--foreign); }
 .mark.hybrid { border-image: linear-gradient(90deg, var(--tamil) 50%, var(--foreign) 50%) 1; }
 .mark.foreign_or_hybrid { border-bottom-style: dotted; }

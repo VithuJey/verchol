@@ -151,7 +151,7 @@ Labels: `tamil`, `other_dravidian`, `foreign`, `hybrid`, `foreign_or_hybrid` (on
 
 **Rules added while building, for the owner to confirm**
 
-1. *Same meaning* means that DEDR's gloss and the Lexicon's share a content word. If only a **later** meaning matches and the Lexicon prints a foreign origin for the entry, the two sources conflict and the word is `unclear`. மணி is one: the Lexicon has "gem" from Sanskrit *maṇi*, DEDR 4672 has "bell".
+1. *Same meaning* means that DEDR's gloss and the Lexicon's share a content word. If only a **later** meaning matches and the Lexicon prints a foreign origin for the entry, the entry is `unclear` for the compounds built on it. மணி is one: the Lexicon has "gem" from Sanskrit *maṇi*, DEDR 4672 has "bell". Looked up on its own, it is shown as two meanings (D-21).
 2. An entry without an origin but with cognates in square brackets is Tamil. The Lexicon's preface says it gives these "for words of Dravidian origin". 383 entries rest on this alone.
 3. Only certain and probable origins count. Doubtful ones and mere comparisons settle nothing.
 4. A foreign root with a Tamil suffix or no second part stays foreign; a foreign and a Tamil (or other Dravidian) *word* together are a hybrid.
@@ -178,7 +178,7 @@ The 300 most used queue items settle about 6,500 of the 26,000 unsettled entries
 
 **Reviews** are appended to `data/reviews/origin.jsonl` with a reason, a reviewer and a date, and overrule both dictionaries. The last one on an item counts; `unclear` withdraws it. A review of a `part:` or `which:` item applies to every word waiting for it, so it is right only if the part is the same word in all of them.
 
-**Open, for the owner:** a word whose settled meanings all agree is still `unclear` if any other meaning of the same spelling is unsettled. This holds back 2,407 spellings, common words among them: கடல் "sea" is Tamil, but the supplement also lists கடல் "cow" without an origin; ஒரு, அவன் and கை are alike. Whether the settled meanings should decide is a linguistic call, so nothing was changed.
+The question of spellings with a settled and an unsettled meaning, once open here, is answered in D-21.
 
 ## D-18 Removing endings (2026-12-23)
 
@@ -203,17 +203,38 @@ The Government of Tamil Nadu's செந்தமிழ்ச் சொற்ப
 
 It gives origins for many roots the other two leave open. But it also derives from Tamil roots words that the Lexicon calls loans: மூலம் from முல், மணி "gem" from முல், பூசை "worship" from பூசு. Letting it decide would turn many loans into Tamil words, so it changes no label. **Open, for the owner:** its rank among the sources.
 
-## D-20 English Wiktionary as a further source (checked 2026-12-24, not built)
+## D-20 English Wiktionary is the third source (2026-12-24)
 
-Checked with the extract at https://kaikki.org/dictionary/Tamil/ (13,878 entries, about 3,280 with a marked origin: inherited or borrowed). Unlike the Tamil Etymological Dictionary it does not lean to either side: where it and this pipeline both settle a spelling (about 1,600), they agree on about 97%.
+Approved by the owner: it decides where DEDR and the Lexicon leave a word open. `data/wiktionary/wiktionary.jsonl`, 11,805 entries, 3,517 of them with an origin marked by the editors. Unlike the Tamil Etymological Dictionary it does not lean to either side: where it and this pipeline both settled a spelling (about 1,600), they agreed on about 97%.
 
-- Of the 1,000 test words in D-18, it would settle 37 of the 507 unclear ones.
-- It has about 370 marked loans that neither dictionary lists, mostly recent ones.
-- Where it contradicts DEDR (தயிர், நுகம், கூலி), D-16 already says DEDR wins.
+- Used only for the same meaning: the first meanings of the two entries must share a content word. Later ones do not count, because Wiktionary often lists the meanings of several Lexicon words under one origin ("pot" and "lotus" for சட்டி).
+- Settles nothing if the text hedges, if the word is built from parts, if only Old Tamil is named, or if both a Dravidian root and a loan are named.
+- Never makes a word Tamil that the Lexicon stars or that has a Grantha letter.
+- A word in neither dictionary is looked up in it, with endings removed. These are mostly recent loans.
 
-**Open, for the owner:** whether it becomes the third source, after DEDR and the Lexicon.
+354 Lexicon entries rest on it, directly or through a root.
 
-**Two gaps in the D-17 rules that it showed, unchanged for the owner to decide**
+## D-21 The label belongs to the meaning (2026-12-24)
 
-1. Rule 2 (cognates in brackets mean Tamil) comes before the Grantha letter. So பொக்கிஷம், with cognates only in other Dravidian languages, is called Tamil; Wiktionary has it from Urdu. 45 entries with a Grantha letter are called Tamil in all, ஜல்லிக்கட்டு and ஜவுளி among them.
+The owner: "a word can be Tamil based on the meaning and its usage, sometimes the same Tamil word will be from Sanskrit if it's used in a different meaning/context."
+
+- **`by_meaning`** ("depends on the meaning") is the label of a spelling whose settled meanings have different origins: பூசை "cat" is Tamil, "worship" is from Sanskrit. It was `unclear` before, as if nothing were known. 1,532 spellings have it. The meanings are always listed with their own labels and sources.
+- **One entry, two origins.** 91 Lexicon entries hold a loan and a DEDR word together: மணி "gem" and "bell", வாரம் "days of the week" and "lease of land". On their own they are shown as two meanings. For a compound built on one, the owner still decides which it is.
+- **A rarer unclear meaning no longer holds a word back** (approved by the owner): கடல் is Tamil, with the note that another meaning is unclear. But if the *main* meaning is the unclear one, the word stays `unclear`. Otherwise "uselessness" would decide for அவன் "he". The main meaning is Wiktionary's first, or else the first entry in the Lexicon. This holds back about 500 spellings, ஒரு among them, because the Lexicon lists ஒரு¹ "sheep" first.
+
+Which meaning a text uses is not worked out. The extension marks such words in amber and lists the meanings.
+
+| | Lexicon entries | 1,000 words of D-18 |
+| --- | --- | --- |
+| Tamil | 41,171 | 425 |
+| Foreign | 38,609 | 112 |
+| Hybrid | 11,703 | 15 |
+| Foreign or hybrid | 989 | 4 |
+| Other Dravidian | 558 | 2 |
+| Depends on the meaning | (entries are single words) | 58 |
+| Unclear | 24,774 | 384 (before: 507) |
+
+**Open, for the owner**
+
+1. A word with a Grantha letter that the Lexicon gives only Dravidian cognates for is called Tamil: பொக்கிஷம், from Urdu in Wiktionary, but also ஜல்லிக்கட்டு. 45 entries.
 2. An unstarred word up to page 506 counts as Tamil, but the editors missed some loans: அலவாங்கு is from Portuguese *alavanca* in Wiktionary.

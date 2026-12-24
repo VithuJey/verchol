@@ -10,6 +10,10 @@
   text-decoration: underline dotted 3px #c43a63;
   text-underline-offset: 3px;
 }
+::highlight(verchol-by_meaning) {
+  text-decoration: underline dashed 3px #c98a1b;
+  text-underline-offset: 3px;
+}
 ::highlight(verchol-other_dravidian) {
   text-decoration: underline solid 3px #3f73d1;
   text-underline-offset: 3px;

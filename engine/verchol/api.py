@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from .dedr import DedrLexicon
 from .models import Queue
 from .mtl import MtlLexicon
-from .origin import OriginEngine, bare_stem
+from .origin import Label, OriginEngine, bare_stem
 from .reviews import ReviewLog
 from .sorkuvai import EtymologicalDictionary, Unavailable
 from .store import QUEUE_A_STEPS, ReviewError, GraphStore
@@ -55,7 +55,8 @@ def get_origin() -> Iterator[tuple[OriginEngine, ReviewLog]]:
             log = ReviewLog(env.get("VERCHOL_REVIEWS") or DATA / "reviews" / "origin.jsonl")
             _origin = (OriginEngine.load(
                 env.get("VERCHOL_DEDR") or DATA / "dedr", env.get("VERCHOL_MTL") or DATA / "mtl",
-                env.get("VERCHOL_MORPH", DATA / "thamizhi-morph") or None, log.read()), log)
+                env.get("VERCHOL_MORPH", DATA / "thamizhi-morph") or None, log.read(),
+                env.get("VERCHOL_WIKTIONARY") or DATA / "wiktionary"), log)
         yield _origin
 
 
@@ -277,11 +278,14 @@ def origin_words(body: WordsIn, origin=Depends(get_origin)):
     words = [w for w in dict.fromkeys(body.words) if w and len(w) <= 100 and len(w.split()) == 1]
     out = {}
     for r in origin[0].decide_all(words):
-        first = r.senses[0]
+        first = next((s for s in r.senses if s.decision.label == r.label), r.senses[0])
         out[r.word] = {
             "label": r.label.value, "headword": first.headword, "gloss": first.gloss, "note": r.note,
             "language": first.decision.language, "parts": _plain([asdict(p) for p in first.decision.parts]),
-            "evidence": _plain([asdict(e) for e in first.decision.evidence])}
+            "evidence": _plain([asdict(e) for e in first.decision.evidence]),
+            "meanings": [{"headword": s.headword, "gloss": s.gloss, "label": s.decision.label.value,
+                          "language": s.decision.language, "source": s.decision.evidence[0].source if s.decision.evidence else ""}
+                         for s in r.senses] if r.label == Label.BY_MEANING else []}
     return out
 
 

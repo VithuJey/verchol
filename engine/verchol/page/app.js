@@ -6,6 +6,7 @@ const LABELS = {
   foreign: "Foreign",
   hybrid: "Hybrid",
   foreign_or_hybrid: "Foreign or hybrid",
+  by_meaning: "Depends on the meaning",
   unclear: "Unclear",
 };
 const ANSWERS = ["tamil", "other_dravidian", "foreign", "hybrid"]; // keys 1 to 4
@@ -154,6 +155,7 @@ function questionView(q, open) {
       h("section", {}, h("h2", {}, "DEDR"), q.dedr.length ? sources(q.dedr) : h("p", { class: "none" }, "Not listed.")),
       h("section", {}, h("h2", {}, "Madras Tamil Lexicon"),
         q.lexicon.length ? q.lexicon.map((s) => senseCard(s, single)) : h("p", { class: "none" }, "Not listed as a word of its own.")),
+      h("section", {}, h("h2", {}, "Wiktionary"), q.wiktionary.length ? sources(q.wiktionary) : h("p", { class: "none" }, "No origin given.")),
       etymology(q.word, q.etymology)),
     q.waiting.length > 0 && h("section", { class: "waiting" },
       h("h2", {}, "Words that use it"),
@@ -169,7 +171,7 @@ function questionView(q, open) {
 function review(path, empty) {
   const queue = h("aside", { class: "queue", "aria-label": "List" });
   const status = h("div", { role: "status" });
-  const body = h("div", { class: "question-body" }, h("p", { class: "loading" }, "Reading both dictionaries. The first time takes up to 20 seconds."));
+  const body = h("div", { class: "question-body" }, h("p", { class: "loading" }, "Reading the dictionaries. The first time takes up to 20 seconds."));
   main.className = "review";
   main.replaceChildren(queue, h("div", { class: "question" }, status, body));
 

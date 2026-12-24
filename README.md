@@ -14,8 +14,9 @@ It has three parts:
 
 1. Remove endings: காலத்தில் → காலம்.
 2. Split a compound into its parts: எலிப்பாஷாணம் → எலி + பாஷாணம்.
-3. Look each part up, stopping at the first source that answers: DEDR (spelling and meaning), then the Madras Tamil Lexicon's printed origin, its asterisk on non-Tamil words, and last a Grantha letter.
-4. Combine: all Tamil, all foreign, or some of each (hybrid). If a part is unsettled, the word is unclear and its root joins the review queue.
+3. Look each part up, stopping at the first source that answers: DEDR (spelling and meaning), then the Madras Tamil Lexicon's printed origin and its asterisk on non-Tamil words, then Wiktionary, and last a Grantha letter.
+4. Keep meanings apart: பூசை is Tamil as "cat" and Sanskrit as "worship", so its label is "depends on the meaning".
+5. Combine: all Tamil, all foreign, or some of each (hybrid). If a part is unsettled, the word is unclear and its root joins the review queue.
 
 ```
 $ verchol origin எலிப்பாஷாணம்
@@ -27,7 +28,7 @@ $ verchol origin எலிப்பாஷாணம்
     Madras Tamil Lexicon பாஷாணம்: from Sanskrit pāṣāṇa
 ```
 
-(Links left out here.) The rules are in [D-17](docs/DECISIONS.md). Accuracy has not been measured yet; that needs a test set of words with known answers.
+(Links left out here.) The rules are in [D-17, D-20 and D-21](docs/DECISIONS.md). Accuracy has not been measured yet; that needs a test set of words with known answers.
 
 ## The five gates
 
@@ -79,7 +80,7 @@ Add `--literal` to any command to apply tie-breaker TB-01 exactly as the brief s
 
 ## Review page
 
-Lists the unclear roots, most used first, with what both dictionaries say. A button also asks the Tamil Etymological Dictionary (sorkuvai.tn.gov.in), which is shown but never decides ([D-19](docs/DECISIONS.md)). One click, or keys 1 to 4, settles a root and every word that waits for it. It also lists where the two dictionaries disagree, and looks up single words.
+Lists the unclear roots, most used first, with what the dictionaries say. A button also asks the Tamil Etymological Dictionary (sorkuvai.tn.gov.in), which is shown but never decides ([D-19](docs/DECISIONS.md)). One click, or keys 1 to 4, settles a root and every word that waits for it. It also lists where the two dictionaries disagree, and looks up single words.
 
 ```bash
 verchol serve             # then open http://127.0.0.1:8000; the first list takes up to 20 seconds
@@ -105,13 +106,13 @@ If two reviewers give different tags, the word is locked as `CONTESTED_ORIGIN` a
 
 ```
 engine/
-  verchol/      origin (Tamil, foreign or hybrid), mtl, dedr, sorkuvai (dictionaries),
+  verchol/      origin (Tamil, foreign or hybrid), mtl, dedr, wiktionary, sorkuvai (dictionaries),
                 endings, morph (remove endings), reviews, page/ (review page),
                 models, gates, classify (rules), store (SQLite graph), api, cli, cypher export
   cypher/       Neo4j/Memgraph schema and queue query templates
   tests/        benchmarks TC-01–06, edge cases EC-G5-01–05, tie-breakers, store and API
 data/seed/      benchmarks.jsonl, the six benchmark words with cited evidence
-data/           dedr, mtl, thamizhi-morph: extracted dictionaries and morphology models
+data/           dedr, mtl, wiktionary, thamizhi-morph: extracted dictionaries and morphology models
 scripts/        fetch and extract the dictionaries
 docs/           PLAN.md, DECISIONS.md
 extension/      Chrome extension (Manifest V3)

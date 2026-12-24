@@ -47,13 +47,16 @@ def test_dedr_decides_before_the_lexicon():
 def test_same_spelling_with_another_meaning_goes_to_the_lexicon_and_is_flagged():
     r = engine([rec("பூசை¹", "Cat"), rec("பூசை²", "Worship", "Sanskrit", "pūjā")], [tamil("pūcai", "cat")]).decide("பூசை")
     assert [s.decision.label for s in r.senses] == [Label.TAMIL, Label.FOREIGN]
-    assert (r.label, r.senses[1].decision.language) == (Label.UNCLEAR, "Sanskrit")
+    assert (r.label, r.senses[1].decision.language) == (Label.BY_MEANING, "Sanskrit")
     assert "another meaning" in r.senses[1].decision.check
 
 
 def test_later_meaning_does_not_overrule_a_loan():
-    d = engine([rec("மணி", "Gem", "Sanskrit", "maṇi", more="Bell")], [tamil("maṇi", "bell")]).decide("மணி").senses[0].decision
-    assert (d.label, len(d.evidence)) == (Label.UNCLEAR, 2)
+    e = engine([rec("மணி", "Gem", "Sanskrit", "maṇi", more="Bell"), rec("மணியம்", "X", "Tamil", "மணி")], [tamil("maṇi", "bell")])
+    r = e.decide("மணி")
+    assert r.label == Label.BY_MEANING
+    assert [(s.gloss, s.decision.label) for s in r.senses] == [("Gem", Label.FOREIGN), ("bell", Label.TAMIL)]
+    assert e.decide("மணியம்").label == Label.UNCLEAR  # which meaning it is built on is for the owner
 
 
 def test_dedr_appendix_is_foreign():
@@ -178,7 +181,7 @@ def test_api_review_is_appended(tmp_path):
 
 @pytest.fixture(scope="module")
 def real():
-    return OriginEngine.load(DATA / "dedr", DATA / "mtl")
+    return OriginEngine.load(DATA / "dedr", DATA / "mtl", wiktionary=DATA / "wiktionary")
 
 
 @pytest.mark.parametrize("word, label, source", [

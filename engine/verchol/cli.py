@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--reviewer", required=True)
     r.add_argument("--language", default="")
     for s in (o, q, r):
-        s.add_argument("--data", type=Path, default=DATA, help="directory holding dedr/, mtl/, thamizhi-morph/")
+        s.add_argument("--data", type=Path, default=DATA, help="directory holding dedr/, mtl/, wiktionary/, thamizhi-morph/")
         s.add_argument("--reviews", type=Path, help="default: <data>/reviews/origin.jsonl")
     o.add_argument("--no-morph", action="store_true", help="do not use ThamizhiMorph even if foma is installed")
     w = sub.add_parser("serve", help="start the engine and the review page")
@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
 def _origin(a: argparse.Namespace) -> int:
     log = ReviewLog(a.reviews or a.data / "reviews" / "origin.jsonl")
     morph = a.data / "thamizhi-morph" if a.cmd == "origin" and not a.no_morph else None
-    engine = OriginEngine.load(a.dedr or a.data / "dedr", a.mtl or a.data / "mtl", morph, log.read())
+    engine = OriginEngine.load(a.dedr or a.data / "dedr", a.mtl or a.data / "mtl", morph, log.read(), a.data / "wiktionary")
     if a.cmd == "review":
         if not engine.known(a.id):
             print(f"no such item: {a.id}", file=sys.stderr)

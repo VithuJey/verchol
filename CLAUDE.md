@@ -31,7 +31,7 @@ VERCHOL_DB=verchol.db uvicorn verchol.api:app --reload
 - `gates.py`: evidence to discrete gate scores. `classify.py`: weighted score, tie-breakers, edge cases, routing.
 - `config.py`: weights and thresholds from the theory brief v1.2. `neutral_mode` flag.
 - `dedr.py`, `translit.py`: Tier A cognate lookup in `data/dedr/` (D-12). `mtl.py`: Lexicon report for Gates 1 and 5 (D-14).
-- `origin.py`: Tamil/foreign/hybrid pipeline, DEDR first, then the Lexicon (D-16, D-17). Separate from the gates. `reviews.py`: the owner's decisions, append-only in `data/reviews/origin.jsonl`. `endings.py`: removes endings, accepting only listed stems (D-18). `morph.py`: ThamizhiMorph, used first where foma is installed. `sorkuvai.py`: Tamil Etymological Dictionary, shown to the reviewer only (D-19).
+- `origin.py`: Tamil/foreign/hybrid pipeline, DEDR first, then the Lexicon, then Wiktionary (`wiktionary.py`), always by meaning (D-16, D-17, D-20, D-21). Separate from the gates. `reviews.py`: the owner's decisions, append-only in `data/reviews/origin.jsonl`. `endings.py`: removes endings, accepting only listed stems (D-18). `morph.py`: ThamizhiMorph, used first where foma is installed. `sorkuvai.py`: Tamil Etymological Dictionary, shown to the reviewer only (D-19).
 - `page/`: the review page, plain HTML, CSS and JavaScript without a build step, on the `/origin/*` endpoints.
 - `store.py`: SQLite property graph (`schema.sql`), overrides log, review workflow. `api.py`: FastAPI. `cypher.py`, `cli.py`.
 - `engine/cypher/`: Neo4j schema and queue query templates. Keep them in step with `store.py`.
@@ -55,6 +55,7 @@ All dictionaries and tools are treated as usable without permission (owner's dec
 - DEDR (Burrow & Emeneau, 2nd ed.): https://dsal.uchicago.edu/dictionaries/burrow/
 - Madras Tamil Lexicon: https://dsal.uchicago.edu/dictionaries/tamil-lex/, also digitized at https://www.sanskrit-lexicon.uni-koeln.de/tamildictionaries/
 - Tamil etymological dictionary and glossaries: https://sorkuvai.tn.gov.in
+- English Wiktionary, Tamil part: https://kaikki.org/dictionary/Tamil/, reduced with `scripts/extract_wiktionary.py`
 - ThamizhiMorph (Apache-2.0): https://github.com/sarves/thamizhi-morph. Inflections only. It got about 51% of roots right on news text in an earlier spike.
 
 Store each source as JSONL under `data/<source>/`, one record per entry, with the entry id and URL so every gate input can cite it. Keep raw downloads out of git if they are large. Commit the extraction script and a small sample instead.

@@ -11,6 +11,7 @@
     hybrid: "Hybrid",
     foreign_or_hybrid: "Foreign or hybrid",
     other_dravidian: "From another Dravidian language",
+    by_meaning: "Depends on the meaning",
   };
   const PART = {
     tamil: "Tamil",
@@ -53,6 +54,14 @@
   };
 
   const describe = (r) => {
+    if (r.label === "by_meaning") {
+      const shown = r.meanings.slice(0, 5).map((m) => {
+        const origin = `${PART[m.label]}${m.language ? ` from ${m.language}` : ""}${m.source ? ` (${m.source})` : ""}`;
+        return line(`${m.gloss || m.headword}: ${origin}`);
+      });
+      const more = r.meanings.length - shown.length;
+      return [line(r.headword, "word"), line(MARKED[r.label], "soft"), ...shown, ...(more > 0 ? [line(`And ${more} more.`, "soft")] : [])];
+    }
     const language = r.language ? ` ${r.label === "hybrid" ? "with" : "from"} ${r.language}` : "";
     const lines = [line(r.headword, "word"), line(MARKED[r.label] + language)];
     if (r.gloss) lines.push(line(r.gloss, "soft"));
