@@ -70,3 +70,25 @@ So the review queue should list **roots, most used first**, not words.
 3. Measure against the owner's test set of 30-50 words. **Until that exists, no accuracy figure can be given.**
 4. ~~Review page: roots by number of words, evidence from both dictionaries, one click to decide.~~ Done: `verchol serve`.
 5. ~~Chrome extension: highlights by label, source shown on hover.~~ First version done: `extension/`.
+
+## Later: suggest Tamil words for loanwords
+
+Asked for by the owner on 2026-12-24. **Not started.** A click on a loanword in the notepad would also show Tamil words with the same meaning: சமுத்திரம் → கடல், விஷம் → நஞ்சு.
+
+**Where the words come from.** Only from a source that can be cited, never made up.
+
+1. English Wiktionary lists synonyms. `scripts/extract_wiktionary.py` leaves them out today.
+2. New words such as பேருந்து for பஸ்: Wiktionary has some. The glossaries of sorkuvai.tn.gov.in may have more; not looked into yet.
+3. The owner's own suggestions, kept append-only like the reviews.
+
+**Every suggestion goes through the engine first,** because the lists mix in loanwords. For சூரியன், Wiktionary gives ஞாயிறு, கதிரவன் and பகலவன் (Tamil), but also ஆதித்தியன், உதயன் and பானு (foreign). For ஜன்னல் it gives only சாளரம், which the engine calls foreign too.
+
+**First count, not checked by hand.** Of the 2,923 words in Wiktionary that the engine calls foreign or hybrid, 1,441 have a synonym, and 978 (33%) have one that the engine calls Tamil. So most loanwords would have no suggestion from this source alone.
+
+**For the owner to decide:**
+
+1. Is a suggestion shown only if the engine calls it Tamil, or also if it is unclear, marked as such? பேருந்து and பெருங்கடல் are unclear today.
+2. Are suggestions shown at once, or only after a review?
+3. Does a click replace the word in the text? Endings would have to be carried over (சமுத்திரத்தில் → கடலில்), which the engine cannot do yet: it only removes them.
+
+A synonym can fit one meaning and not another, so suggestions belong to a meaning, not to a spelling.

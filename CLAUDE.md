@@ -70,6 +70,7 @@ Store each source as JSONL under `data/<source>/`, one record per entry, with th
 3. **Root/suffix candidate generator**: ThamizhiMorph to strip inflections, then reverse-புணர்ச்சி rules for derivational suffixes (-அணி, -அணை, -அல், -ஐ…), producing ranked hypotheses for review.
 4. ~~**Review UI**~~ Done: `verchol serve`.
 5. ~~**Extension**: Manifest V3, on-demand analysis, CSS Custom Highlight API, reading tags from the engine.~~ First version done.
+6. **Tamil words for loanwords**: later, not started. Sources, first count and open decisions are at the end of `docs/PLAN.md`.
 
 Vithu is separately checking the benchmarks against DEDR/MTL and labelling a 30–50 word test set of unseen words, including productive Sanskrit loans like காலம் and உலகம். When that set lands, add it as a test and report precision and recall. Do not tune rules to make it pass without his say.
 
