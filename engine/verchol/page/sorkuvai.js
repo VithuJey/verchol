@@ -6,7 +6,7 @@ const unescape = (text) => text.replace(/&(?:#(\d+)|(\w+));/g, (all, code, name)
 /** The entries in an answer of its site, as parse() in sorkuvai.py. */
 export function parse(answer) {
   const out = new Map();
-  for (const text of (answer.list2 ?? []).flatMap((group) => group.list)) {
+  for (const text of (Array.isArray(answer.list2) ? answer.list2 : []).flatMap((group) => group.list)) {
     const lines = text.split(/<BR>/i).map((x) => unescape(x.replace(/<[^>]+>/g, "")).replace(/\u00a0/g, " ").trim()).filter(Boolean);
     if (!lines.length) continue;
     const english = lines.slice(2).find((x) => !/[\u0b80-\u0bff]/.test(x) && /[a-z]{3}/.test(x)) ?? "";

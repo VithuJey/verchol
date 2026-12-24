@@ -112,3 +112,10 @@ def test_the_browser_reads_the_etymological_dictionary_the_same():
     assert here[0] == {"headword": "மேகம்1", "meaning": "cloud, sky", "origin": "Skt. → த. தியானம்."}
     assert here[-1]["headword"] == "அகம்10" and len(here) == len(origins) + 1
     assert [v for _, v in there][:-1] == list(origins.values())
+
+
+def test_a_word_the_etymological_dictionary_lacks():
+    """Its site then sends an empty text in place of the list."""
+    page = ROOT / "engine" / "verchol" / "page" / "sorkuvai.js"
+    answer = {"status": "No Result Found", "list2": ""}
+    assert in_node("(m, a) => m.parse(a)", answer, page) == parse(answer) == []

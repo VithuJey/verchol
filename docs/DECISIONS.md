@@ -329,5 +329,5 @@ The owner asked to see every source with its own argument, for words such as ப
 
 **Open, for the owner:** a label "Contested" for words the sources disagree on. What counts as a disagreement decides its size:
 
-- Pavanar's school is enough: 120 of 242 common words from Sanskrit, and nearly 9 of 10 for which its dictionary gives an origin.
+- Pavanar's school is enough: 205 of 523 words from Sanskrit found in texts, and 9 of 10 for which its dictionary gives an origin.
 - A second source must agree with it: 72 entries of 34,859 have a Wiktionary text that starts from a Tamil word, and many of those only name a part that is itself a loan (அனுபவி from அனுபவம்).
