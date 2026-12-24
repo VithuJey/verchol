@@ -291,7 +291,7 @@ The owner checked an essay of 272 words and asked why plain words such as தொ
 - Words of grammar written together with the word before come off: போல, போது, வரை, பின், என்று, என, எல்லாம், இல்லை, அல்ல, அற்ற, ஒரு and a few more, and the question ending -ஆ.
 - இரு and உள் are helper verbs after every past stem and after an infinitive: அமர்ந்திருக்கிறது, தொடங்கவிருக்கிறது.
 - அ, இ and எ with a doubled consonant come off a noun: எப்பொருள் is பொருள்.
-- Forms of the pronouns: அதன் and அவற்று are அது; so with இது and எது. இன்னொரு is taken as இன்னும் + ஒரு. For the owner to confirm.
+- Forms of the pronouns: அதன் and அவற்று are அது; so with இது and எது. இன்னொரு is இன்னும் + ஒரு (confirmed by the owner).
 - Fewer wrong stems. -உ is lost only before a vowel, what stands before a helper verb is a verb if one is listed, and a listed word gets no -உ added: தானே is தான், no longer தானு "air"; கோத்துக்கொண்டு is கோ-, no longer கோத்து "cantonment".
 
 These rules were written on that essay, so its 7% says little about other texts. On 4,000 other words, from the files of `tamilinayavaani` 0.14 (many of them fragments), unclear ones went from 2,563 to 2,525. Listed words are not touched, so the totals in D-25 stand.
