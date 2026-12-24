@@ -57,9 +57,20 @@ async function lookUp(word) {
       (await find("words", stem)).senses.filter((s) => s.verb === verb || s.id.startsWith("word:"))));
     return { word, label: result.label, senses: senses.flat(), note: "ending removed" };
   }
+  const alone = (decision, note) => ({ word, label: result.label, note,
+    senses: [{ id: `word:${word}`, headword: word, gloss: "", decision: { label: result.label, language: "", parts: [], check: "", ...decision } }] });
+  if (result.dedr) return alone({ evidence: await find("words", result.dedr) }, "matched by spelling only");
+  if (result.parts) {
+    const found = await Promise.all(result.parts.map(async ([form, label]) =>
+      ({ form, label, decision: (await find("words", form)).senses.find((s) => s.decision.label === label)?.decision })));
+    return alone({
+      language: [...new Set(found.map((p) => p.decision?.language).filter(Boolean))].join(", "),
+      parts: found.map(({ form, label, decision }) => ({ form, label, language: decision?.language ?? "" })),
+      evidence: found.flatMap((p) => p.decision?.evidence ?? []),
+    }, "not listed: split into listed words");
+  }
   const evidence = result.label === "foreign" ? [{ source: "Spelling", entry: word, says: /[ஜஶஷஸஹ]|க்ஷ/.test(word) ? "Grantha letter" : `no Tamil word begins with ${word.match(/^.[\u0bbe-\u0bcd\u0bd7]?/)[0]}`, url: "" }] : [];
-  const decision = { label: result.label, language: "", parts: [], evidence, check: "" };
-  return { word, label: result.label, senses: [{ id: `word:${word}`, headword: word, gloss: "", decision }], note: "in none of the dictionaries" };
+  return alone({ evidence }, "in none of the dictionaries");
 }
 
 async function call(path, body) {

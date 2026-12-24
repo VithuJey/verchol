@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engine"))
 
 from verchol import endings, translit  # noqa: E402
-from verchol.origin import FIRST, GRANTHA, SIGN, SOUND, Decision, Label, OriginEngine, Sense, bare_stem  # noqa: E402
+from verchol.origin import (  # noqa: E402
+    _FINALS, _INITIALS, FIRST, GRANTHA, SIGN, SOUND, Decision, Label, OriginEngine, Sense, _Entry, bare_stem)
 from verchol.reviews import ReviewLog  # noqa: E402
 from verchol.sorkuvai import EtymologicalDictionary  # noqa: E402
 
@@ -72,12 +73,25 @@ def rules() -> dict[str, Any]:
     return {
         "translit": {"vowels": translit.VOWELS, "signs": translit.SIGNS, "consonants": translit.CONSONANTS,
                      "pulli": translit.PULLI},
-        "cases": endings._CASES, "clitics": endings._CLITICS, "fused": endings._FUSED,
+        "cases": endings._CASES, "clitics": endings._CLITICS, "joined": endings._JOINED, "fused": endings._FUSED,
         "irregular": endings._IRREGULAR, "min_stem": endings.MIN_STEM, "vowel": endings.VOWEL,
         "strong": endings._STRONG.pattern, "weak": endings._WEAK.pattern,
         "after_past": endings._AFTER_PAST.pattern, "helpers": endings._HELPERS.pattern, "grantha": GRANTHA.pattern,
         "first": FIRST.pattern, "sound": SOUND.pattern, "sign": SIGN,
+        "finals": _FINALS, "initials": _INITIALS,
     }
+
+
+def only_dedr(engine: OriginEngine) -> dict[str, list[dict[str, Any]]]:
+    """Transliterated words that the Lexicon lacks and DEDR has, with their evidence (OriginEngine._unlisted)."""
+    letters = set("".join((*translit.VOWELS.values(), *translit.SIGNS.values(), *translit.CONSONANTS.values())))
+    out = {}
+    for roman, hits in engine.dedr_meaning.items():
+        found = {n: f for n, f, _ in hits}
+        if roman not in engine.by_roman and set(roman) <= letters and not any(
+                engine.dedr.entries[n].get("appendix") for n in found):
+            out[roman] = [asdict(engine._cite_dedr(n, f)) for n, f in found.items()]
+    return out
 
 
 def text_index(engine: OriginEngine) -> dict[str, Any]:
@@ -104,20 +118,31 @@ def text_index(engine: OriginEngine) -> dict[str, Any]:
         main = engine._main(found)
         return [s for i in found for s in engine._meanings(i)], sum(len(engine._meanings(i)) for i in found[:main])
 
+    def part(roman: str) -> str:
+        """The one label of a word as part of a compound, "-" if its meanings disagree (OriginEngine._agree)."""
+        label = engine._agree(engine._lookup(roman), _Entry("", {}, "", "", False, 0), f"part:{roman}").label.value
+        return str(labels.index(label)) if label in labels else "-"
+
     lines = []
+    spelled = {translit.translit(w) for w in engine.by_stem}
     for word, found in sorted(((w, sorted(f)) for w, f in engine.by_stem.items()), key=lambda x: x[1][0]):
         senses, main = meanings(found)
         kinds = {i: engine._kind(engine.entries[i])[0] for i in found}
         groups = [[i for i in found if kinds[i] == "n"], [i for i in found if kinds[i] != "n"]]
         codes = [group("n" if kinds[g[0]] == "n" else "b" if len({kinds[i] for i in g}) > 1 else kinds[g[0]], *meanings(g))
                  for g in sorted((g for g in groups if g), key=min)]
-        lines.append(" ".join([word, "01"[senses[main].decision.label == Label.UNCLEAR], *codes]))
+        roman = translit.translit(word)
+        lines.append(" ".join([word, "01"[senses[main].decision.label == Label.UNCLEAR] + (
+            part(roman) if roman in engine.by_roman else ""), *codes]))
     for (_, verb), word in sorted(engine.wiktionary.settling.items(), key=lambda x: x[1]):
         if word not in engine.by_stem:
             r = engine.decide(word)
             lines.append(f"{word} 0 {group('y' if verb else 'x', list(r.senses), 0)}")
     return {"rules": rules(), "labels": labels, "languages": list(languages), "sources": list(sources),
-            "words": "\n".join(lines)}
+            "words": "\n".join(lines), "dedr": sorted(only_dedr(engine)),
+            # printed in the Lexicon with a transliteration of their own
+            "parts": [[roman, part(roman), engine.entries[engine._lookup(roman)[0]].stem]
+                      for roman in sorted(set(engine.by_roman) - spelled)]}
 
 
 def build(engine: OriginEngine, etymology: EtymologicalDictionary, out: Path) -> dict[str, int]:
@@ -166,7 +191,8 @@ def build(engine: OriginEngine, etymology: EtymologicalDictionary, out: Path) ->
         return {"word": form, "label": r.label, "senses": [{**sense(s), "verb": verb[s.id]} for s in r.senses], "note": r.note}
 
     return {"questions": write_shards(data / "questions", FILES["questions"], ((k, question(k)) for k in sorted(ids))),
-            "words": write_shards(data / "words", FILES["words"], ((w, word(w)) for w in engine.words()))}
+            "words": write_shards(data / "words", FILES["words"], (
+                *((w, word(w)) for w in engine.words()), *only_dedr(engine).items()))}
 
 
 def main() -> None:

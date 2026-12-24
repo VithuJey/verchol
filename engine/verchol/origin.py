@@ -880,7 +880,7 @@ class OriginEngine:
         w = translit(word)
         out: list[tuple[int, Decision]] = []
         for k in range(3, len(w) - 2):
-            for cut in {k, k + 1}:
+            for cut in (k, k + 1):
                 a, b = w[:k], w[cut:]
                 if cut > k and not (w[k] in "yv" and not CONSONANT.match(a[-1]) or w[k] in "kctp" and b[:1] == w[k]):
                     continue

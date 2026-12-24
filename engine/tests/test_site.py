@@ -66,7 +66,7 @@ def in_node(code, given):
 
 
 def test_the_browser_removes_the_same_endings():
-    """words.txt: 400 words from Tamil Wikipedia's running text."""
+    """words.txt: 400 words from Tamil Wikipedia's running text, then joined words (D-26)."""
     engine = OriginEngine(MtlLexicon.load(ROOT / "data" / "mtl"), DedrLexicon([]))
     words = (Path(__file__).parent / "words.txt").read_text(encoding="utf-8").split()
     here = [strip(translit(w), lambda s, kind: (s, kind) in engine.kinds) for w in words]
@@ -83,15 +83,16 @@ def test_the_browser_gives_the_same_labels():
         return r | ({"certainty": "certain", "origin": [{"language": language, "form": "x"}]} if language else {})
 
     dedr = [{"entry": str(n), "url": "u", "forms": [{"language": "Tamil", "form": form, "gloss": gloss}]}
-            for n, form, gloss in ((1, "pūcai", "cat"), (2, "vāṅku", "to buy"), (3, "maram", "tree"), (4, "iṟakkai", "wing"))]
+            for n, form, gloss in ((1, "pūcai", "cat"), (2, "vāṅku", "to buy"), (3, "maram", "tree"), (4, "iṟakkai", "wing"), (5, "ciṟiya", "small"), (6, "maḻai", "rain"), (7, "naṭai", "walk"))]
     wiktionary = [{"word": "பஸ்", "pos": "noun", "gloss": "bus", "etymology": "Borrowed from English bus.", "url": "u"}]
     engine = OriginEngine(MtlLexicon([
         rec(900, "பூசை¹", "Cat"), rec(900, "பூசை²", "Worship", "Sanskrit"), rec(901, "காலம்", "Time", "Sanskrit"),
         rec(902, "வாங்கு-தல்", "To buy"), rec(902, "வாங்கு", "Bench", "Portuguese"), rec(903, "மரம்", "Tree"),
-        rec(904, "அகம்", "House"), rec(905, "இறக்கை", "Wing")]), DedrLexicon(dedr), None, (), Wiktionary(wiktionary))
-    words = "பூசைகள் பூசை காலத்தில் காலம் வாங்கு வாங்கினான் வாங்குகள் மரங்களை அகம் அகத்தில் ஜகம் கிகி ரோட்டரி ரக்கை டமாலென்று யும் யோசிக்க".split()
+        rec(904, "அகம்", "House"), rec(905, "இறக்கை", "Wing"),
+        rec(906, "மழை", "Rain"), rec(907, "நடை", "Walk"), rec(908, "காலை", "Time", "Sanskrit")]), DedrLexicon(dedr), None, (), Wiktionary(wiktionary))
+    words = "பூசைகள் பூசை காலத்தில் காலம் வாங்கு வாங்கினான் வாங்குகள் மரங்களை அகம் அகத்தில் ஜகம் கிகி ரோட்டரி ரக்கை டமாலென்று யும் யோசிக்க சிறிய மழைக்காலம் காலைநடை மரக்காலம் மரமென்று".split()
     there = in_node("(w, g) => g.words.map(w.reader(g.index))", {"index": script("build_site").text_index(engine), "words": words})
     here = [engine.decide(w) for w in words]
     assert [x["label"] for x in there] == [r.label.value for r in here]
-    assert {r.label.value for r in here} == {"by_meaning", "foreign", "tamil", "unclear"}
+    assert {r.label.value for r in here} == {"by_meaning", "foreign", "tamil", "unclear", "hybrid"}
     assert there[2]["language"] == "Sanskrit" and there[2]["source"] == "Madras Tamil Lexicon"

@@ -20,20 +20,27 @@ _CASES = sorted(
     "ai āl ōṭu oṭu uṭaṉ uṭaiya il ilē iliruntu iliruntē iṉ iṉatu iṉuṭaiya atu iṭam iṭamiruntu ukku ukkāka ukkāṉa "
     "ukkuḷ ukkuḷḷē ukkiṭaiyē kku kkāka kkāṉa kkuḷ āka āṉa āy ākavē iṉāl iṉai iṉpaṭi iṟku iṟkāka iṟkāṉa iṟkuḷ "
     "āṉatu āṉavai āṉavar āṉavarkaḷ illāta illāmal uḷḷa uṭaiyavar uṭaiyavarkaḷ um".split(), key=len, reverse=True)
-_CLITICS = ("um", "ē", "ō", "tāṉ", "āvatu", "ām")
+_CLITICS = ("um", "ē", "ō", "tāṉ", "āvatu", "ām", "ā")
+# Words of grammar that Tamil writes together with the word before: செல்லும்போது, வழக்கம்போல, இதுவென்று, பிறிதொரு (D-26).
+_JOINED = tuple(
+    "pōla pōlavē pōṉṟa pōtu pōtum poḻutu varai varaikkum varaiyil varaiyilum piṉ piṉṉar piṟaku kūṭa "
+    "eṉṟu eṉṟum eṉṟa eṉa eṉavē eṉpatu ellām illai alla aṟṟa ilāta ūṭāka āki ēṉum oru oṉṟu".split())
 
 _PERSON = r"(?:ēṉ|āy|āṉ|āḷ|ār|ārkaḷ|ōm|īr|īrkaḷ|aṉar|aṉa|atu|a|avaṉ|avaḷ|avar|avarkaḷ|avai|avaṟṟ|āl|ataṉ|atāl|atai|" \
-          r"ataṟku|ataṟkāka|ataṟkāṉa|atil|atiliruntu|atuṭaṉ|atuṭaṉē|apaṭi|apōtu|āka|ālum|atāka)"
+          r"ataṟku|ataṟkāka|ataṟkāṉa|atil|atiliruntu|atuṭaṉ|atuṭaṉē|apaṭi|apōtu|āka|ālum|atāka|amai|amaiyāl|" \
+          r"avaṟṟ(?:ai|āl|il|iṉ|iṟku|ukku|ukkāka|ōṭu|uṭaṉ))"
 _NEGATIVE = r"(?:āta|ātu|āmal|ātē|ātīrkaḷ|ātavar|ātavarkaḷ|āviṭṭāl|āviṭil|ātatu|ātatāl)"
 _INFINITIVE = r"(?:a|avē|alām|avum|avillai|aliṉ|āṉ)?"
 _WEAK = re.compile(rf"(?:(?:kiṟ|kiṉṟ|nt|t|iṉ|v){_PERSON}|iya(?:tu|vaṉ|vaḷ|var|varkaḷ|vai|taṉ|tāl|tai|taṟku|til|poḻutu)?|"
-                   rf"i|ntu|tu|um|{_NEGATIVE}|a(?:vē|vum|villai|lām)?|al|tal|utal|ātal|vatu|attakka|pavar|pavarkaḷ|vōr|ñar)$")
+                   rf"i|ntu|tu|um|{_NEGATIVE}|a(?:vē|vum|villai|lām)?|al|tal|utal|ātal|vatu|attakka|"
+                   r"pavar|pavarkaḷ|pavai|pavaṟṟ(?:ai|āl|il|iṉ|iṟku|ukku|ukkāka|ōṭu|uṭaṉ)|vōr|ñar)$")
 _STRONG = re.compile(rf"(?:(?:kkiṟ|kkiṉṟ|tt|nt|pp){_PERSON}|ttu|ntu|kkum|kk{_NEGATIVE}|kka(?:vē|vum|villai|lām|ttakka)?|"
                      r"ttal|kkai|ppu|ppavar|ppavarkaḷ|ppōr)$")
 # Verbs added after a participle or an infinitive carry no meaning of their own here.
 _HELPERS = re.compile(
-    r"(?<=[iu])k?(?:k?koṇṭ|k?koḷ|viṭṭ|viṭu|iru|irukk|irunt|uḷḷ|vaitt|vaikk|pōṉ|pōk|vant|varu|tarukiṟ|koṭu|pārt|tīrt|aruḷ)\S*$|"
-    r"(?<=a)(?:p?paṭ[ṭu]|vēṇṭ|k?kūṭ|muṭi|mudi|vai|vait|c?cey|t?toṭaṅk|iyal|vill)\S*$")
+    r"(?<=[iu])[ky]?(?:k?koṇṭ|k?koḷ|viṭṭ|viṭu|iru(?=kk|nt|pp|$)|uḷḷ|vaitt|vaikk|pōṉ|pōk|vant|varu|tarukiṟ|koṭu|pārt|tīrt|aruḷ)\S*$|"
+    r"(?<=nt|tt|ṇṭ|ṉṟ|ṭṭ|ṟṟ)(?:iru(?=kk|nt|pp|$)|uḷḷ)\S*$|"  # அமர்ந்து + இருக்கிறது
+    r"(?<=a)(?:v(?:iru(?=kk|nt|pp|$)|uḷḷ)|p?paṭ[ṭu]|vēṇṭ|k?kūṭ|muṭi|mudi|vai|vait|c?cey|t?toṭaṅk|iyal|vill)\S*$")
 
 
 def _nominatives(o: str) -> Iterator[str]:
@@ -98,6 +105,12 @@ _AFTER_PAST = re.compile(rf"(?:{_PERSON}|u|um)$")
 _IRREGULAR = (("vant", "vā", True), ("varukiṟ", "vā", True), ("varukiṉṟ", "vā", True), ("varuv", "vā", True),
               ("varum", "vā", True), ("tant", "tā", True), ("tarukiṟ", "tā", True), ("tarukiṉṟ", "tā", True),
               ("taruv", "tā", True), ("tarum", "tā", True),
+              ("iṉṉor", "iṉṉum", False), ("iṉṉoṉṟ", "iṉṉum", False), ("illāmal", "illai", False), ("illāta", "illai", False),
+              # the forms before an ending of அது and its plural அவை
+              ("ataṉ", "atu", False), ("itaṉ", "itu", False), ("etaṉ", "etu", False),
+              ("avaṟṟ", "atu", False), ("ivaṟṟ", "itu", False), ("evaṟṟ", "etu", False),
+              ("avvaḷav", "aḷavu", False), ("ivvaḷav", "aḷavu", False), ("evvaḷav", "aḷavu", False),
+              ("avvappōtu", "appōtu", False),
               ("eṉakk", "nāṉ", False), ("eṉṉ", "nāṉ", False), ("uṉakk", "nī", False), ("uṉṉ", "nī", False),
               ("namakk", "nām", False), ("nammai", "nām", False), ("tamakk", "tām", False), ("taṉakk", "tāṉ", False))
 
@@ -107,6 +120,8 @@ def _verb(word: str, listed: Listed) -> Iterator[tuple[int, str]]:
         for at in range(2, len(word)):
             if pattern.match(word, at):
                 for s in _verb_stems(word[:at]):
+                    if s == word[:at] + "u" and word[at] not in VOWEL:
+                        continue  # -உ is lost only before a vowel: பேசுகிறான் but பேசினான்
                     if len(s) >= 2 and listed(s, kind):
                         # கொடுக்கும் is கொடு + க்கும் as well as a possible கொடுக்கு + உம்: keep both
                         yield at - 2 if kind == "weak" and s.endswith("kku") else at, s
@@ -122,25 +137,30 @@ def _verb(word: str, listed: Listed) -> Iterator[tuple[int, str]]:
                                 yield at, s
 
 
-def _readings(word: str) -> Iterator[str]:
-    """The word, without a joining consonant, clitics and helper verbs, least removed first."""
+def _readings(word: str, listed: Listed) -> Iterator[tuple[str, bool]]:
+    """The word, without a joining consonant, words of grammar, clitics and helper verbs, least removed first,
+    and whether a helper verb is gone, so that a verb must be left."""
     seen = {word: None}
     if len(word) > 4 and word[-1] in "kctp" and word[-2] in VOWEL:
         seen[word[:-1]] = None
-    for w in list(seen):
-        for c in _CLITICS:
-            if w.endswith(c) and len(w) > len(c) + 2:
-                rest = w[: -len(c)]
-                seen[rest] = None
-                if rest[-1] in "yv" and rest[-2] in VOWEL:
-                    seen[rest[:-1]] = None
-                elif rest[-1] not in VOWEL:
-                    seen[rest + "u"] = None
-    for w in list(seen):
-        for m in [_HELPERS.search(w)]:
-            if m and m.start() > 3:
-                seen[w[: m.start()]] = None
-    yield from seen
+    for tails in (_JOINED, _JOINED, _CLITICS):  # அது-வரைக்கும், பிறிது-ஒன்று-இலாத
+        for w in list(seen):
+            for c in tails:
+                if w.endswith(c) and len(w) > len(c) + 2:
+                    rest = w[: -len(c)]
+                    seen[rest] = None
+                    if rest[-1] in "yv" and rest[-2] in VOWEL:
+                        seen[rest[:-1]] = None
+                    elif rest[-1] not in VOWEL and not listed(rest, "noun"):  # தானே is தான், not தானு
+                        seen[rest + "u"] = None
+    helped: dict[str, None] = {}
+    for w in seen:
+        m = _HELPERS.search(w)
+        if m and m.start() > 3:
+            rest = w[: m.start()]
+            helped[rest if rest[-1] in VOWEL else rest + "u"] = None
+    yield from ((w, False) for w in seen)
+    yield from ((w, True) for w in helped if w not in seen)
 
 
 def strip(word: str, listed: Listed) -> list[tuple[str, bool]]:
@@ -155,10 +175,13 @@ def strip(word: str, listed: Listed) -> list[tuple[str, bool]]:
     for start, stem, verb in _IRREGULAR:
         if word.startswith(start) and any(listed(stem, k) for k in (("weak", "strong") if verb else ("noun",))):
             return [(stem, verb)]
-    for w in _readings(word):
-        found = [(n, s, False) for n, s in _noun(w, listed)] + [(n, s, True) for n, s in _verb(w, listed)]
-        if w != word and listed(w, "noun"):
-            found.append((len(w), w, False))
+    for w, helped in _readings(word, listed):
+        found = [(n, s, True) for n, s in _verb(w, listed)]
+        if not (helped and found):  # கோத்துக்கொண்டு is from கோ-, not from a noun கோத்து
+            whole = w != word and listed(w, "noun")
+            found = [(n, s, False) for n, s in _noun(w, listed) if not (whole and n == len(w))] + found
+            if whole:
+                found.append((len(w), w, False))
         for n, s, verb in found:
             if n > size:
                 best, size, bare = {}, n, False
@@ -169,4 +192,12 @@ def strip(word: str, listed: Listed) -> list[tuple[str, bool]]:
                 verbs, verb_size = {}, n
             if verb and n == verb_size:
                 verbs[s, True] = None
-    return list(best | verbs if bare else best)
+    return list(best | verbs if bare else best) or _pointed(word, listed)
+
+
+def _pointed(word: str, listed: Listed) -> list[tuple[str, bool]]:
+    """Without அ, இ or எ "that, this, which" joined to a noun: எப்பொருளிலும், அவ்வளவாக."""
+    if len(word) < 6 or word[0] not in "aie" or word[1] != word[2] or word[1] in VOWEL:
+        return []
+    rest = word[2:]
+    return [(rest, False)] if listed(rest, "noun") else [x for x in strip(rest, listed) if not x[1]]
