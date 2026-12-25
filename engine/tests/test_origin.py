@@ -115,6 +115,24 @@ def test_unnumbered_reference_to_disagreeing_homonyms_is_asked():
     assert e.decide("அகவை").senses[0].decision.waits_for == {"which:அக"}
 
 
+def test_dedr_also_decides_the_first_part_of_a_compound():
+    """D-33: உரு "form" is Tamil by DEDR, so உருவாகு is Tamil too, though the Lexicon prints "rūpa + …"."""
+    def built(head, roman, gloss):
+        return rec(head, gloss, "Sanskrit", "rūpa", translit=roman, compound=True, last_part_omitted=True)
+    records = [rec("உரு³", "Form, shape", "Sanskrit", "rūpa"), rec("ஆ⁶-தல்", "To arise"), rec("ஆ⁸", "Cow", "Sanskrit", "x"),
+               rec("சாலை", "Hall", "Sanskrit", "šālā"),
+               built("உருவா-தல்", "uru-v-ā-", "To assume a form"), built("உருச்சாலை", "uru-c-cālai", "Gallery")]
+    become = tamil("ā", "to arise", "333")
+    e = engine(records, [tamil("uru", "shape, form", "657"), become])
+    d = e.decide("உருவாகிறது").senses[0].decision
+    assert (d.label, [(p.form, p.label, p.gloss) for p in d.parts]) == (
+        Label.TAMIL, [("உரு", Label.TAMIL, "Form"), ("ஆ", Label.TAMIL, "To arise")])
+    assert "from Sanskrit rūpa. DEDR, which comes first" in d.evidence[0].says and d.evidence[1].entry == "657"
+    assert e.decide("உருச்சாலை").label == Label.FOREIGN  # two loans: it may have been borrowed whole
+    d = engine(records, [become]).decide("உருவாகிறது").senses[0].decision  # DEDR lacks உரு: the Lexicon decides
+    assert (d.label, d.parts[0].form, d.parts[0].label) == (Label.HYBRID, "உரு", Label.FOREIGN)
+
+
 @pytest.mark.parametrize("record, label", [
     (rec("அகம்", "House", page=506), Label.TAMIL),
     (rec("அகம்", "House", page=507), Label.UNCLEAR),

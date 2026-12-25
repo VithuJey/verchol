@@ -52,6 +52,15 @@ async function call(path, body) {
 const number = (n) => n.toLocaleString("en");
 /** Without homonym numbers and the hyphen of a verb stem, for large type. */
 const bare = (form) => form.replace(/[¹²³⁴⁵⁶⁷⁸⁹⁰]|-$|-(?=மை$)/g, "");
+/** Verbs in ஆ that are not built with ஆகு "become". */
+const NOT_BECOME = /^(?:கைவா|மடவா|கடா|பா|சா|துழா|வினா|முகஞ்சா|கண்சா)$/;
+/** A verb as it is said, not as the Lexicon prints it: இரு¹-த்தல் is இரு¹, உருவா-தல் is உருவாகு (D-33). */
+function spoken(headword) {
+  if (!/-\s*(?:த்)?தல்/.test(headword)) return headword;
+  const form = headword.replace(/\([^)]*\)|\[[^\]]*\]|[\s¹²³⁴⁵⁶⁷⁸⁹⁰]/g, "").replace(/-.*/, "");
+  const become = /ா[¹²³⁴⁵⁶⁷⁸⁹⁰]*-தல்$|^ஆ[¹²³⁴⁵⁶⁷⁸⁹⁰]*-தல்$/.test(headword) && !NOT_BECOME.test(form);
+  return form + (become ? "கு" : "") + (headword.match(/[¹²³⁴⁵⁶⁷⁸⁹⁰]+/)?.[0] ?? "");
+}
 
 // ---------- pieces ----------
 
@@ -60,6 +69,14 @@ function marked(word, decision) {
   const parts = decision?.parts.length ? decision.parts : [{ form: word, label: decision?.label ?? "unclear" }];
   return h("span", { class: "marked" }, parts.map((p) =>
     h("span", { class: `mark ${p.label}`, title: LABELS[p.label], lang: "ta" }, bare(p.form))));
+}
+
+/** What a word is built from, each part with its meaning. */
+function built(headword, { parts }) {
+  const last = (p, i) => i === parts.length - 1 && /-\s*(?:த்)?தல்/.test(headword) && bare(p.form) === "ஆ";
+  return h("div", { class: "built" }, parts.flatMap((p, i) => [i > 0 && h("span", { class: "plus" }, "+"),
+    h("span", { class: "piece" }, h("span", { class: `mark ${p.label}`, title: LABELS[p.label], lang: "ta" }, last(p, i) ? "ஆகு" : bare(p.form)),
+      p.gloss && h("span", { class: "piece-gloss" }, p.gloss))]));
 }
 
 function verdict(label, language) {
@@ -96,7 +113,7 @@ function senseCard({ headword, gloss, decision, also = [], other = [] }, titled)
 }
 
 const VIEWS = { tamil: ["tamil", "Tamil"], lent: ["tamil", "Tamil, and lent to Sanskrit"], loan: ["foreign", "A loan too"] };
-const raised = (form) => form.replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
+const raised = (form) => form.replace(/(?<=[\u0b80-\u0bff]\d*)\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
 
 /** One entry of the Etymological Dictionary. */
 function schoolEntry({ headword, meaning, origin, see }) {
@@ -144,7 +161,9 @@ function claim(e, headword) {
     return { ...e, meaning: e.says.slice(0, at), origin, steps: chain(origin, stem(e.entry)), under: stem(e.entry) !== stem(headword) && raised(e.entry) };
   }
   const form = e.says.match(/^from (?:\p{Lu}[\p{L}-]*\s)+(.+)$/u)?.[1];
-  return { ...e, steps: form ? [form, bare(headword)] : [] };
+  const word = bare(spoken(headword));
+  const cause = form && word === `${bare(form)}க்கு` && bare(form).endsWith("ா"); // உருவாக்கு, from உருவா-, which is உருவாகு
+  return { ...e, steps: form ? [cause ? `${bare(form)}கு` : bare(form), word] : [] };
 }
 
 /** The sides of a word: who calls it what. */
@@ -174,7 +193,7 @@ function sideCard(side, headword) {
   const under = claims.find((c) => c.under);
   return h("section", { class: `side ${label ?? ""}` },
     (label !== "unclear" || names.length > 0) && h("h3", {}, sideTitle(side)),
-    parts ? h("p", { class: "path" }, marked(headword, parts)) : steps ? path(steps) : claims[0] && h("p", { class: "quote brief" }, claims[0].origin ?? claims[0].says),
+    parts ? built(headword, parts) : steps ? path(steps) : claims[0] && h("p", { class: "quote brief" }, claims[0].origin ?? claims[0].says),
     names.length ? h("p", { class: "who" }, names.flatMap((c, i) => [i > 0 && ", ", link(c)]), under && [", under ", h("span", { lang: "ta" }, under.under), ` “${under.meaning}”`])
       : h("p", { class: "who" }, "No source gives its origin."));
 }
@@ -215,11 +234,11 @@ function mainSense({ senses, label }) {
   return [main, senses.filter((s) => s !== main)];
 }
 
-const formOf = (word, { note, senses }) => note === "ending removed" && stem(senses[0].headword) !== word
-  && h("p", { class: "none" }, h("span", { lang: "ta" }, word), " is a form of ", h("span", { lang: "ta" }, bare(senses[0].headword)), ".");
+const formOf = (word, { note, senses }) => note === "ending removed" && bare(spoken(senses[0].headword)) !== word
+  && h("p", { class: "none" }, h("span", { lang: "ta" }, word), " is a form of ", h("span", { lang: "ta" }, bare(spoken(senses[0].headword))), ".");
 
 function meaningRow({ headword, gloss, decision }) {
-  return h("li", {}, h("span", { class: "row-form", lang: "ta" }, headword), h("span", { class: "row-gloss" }, said(gloss)), verdict(decision.label, decision.language));
+  return h("li", {}, h("span", { class: "row-form", lang: "ta" }, spoken(headword)), h("span", { class: "row-gloss" }, said(gloss)), verdict(decision.label, decision.language));
 }
 
 /** The box: one screen, who says what. */
@@ -230,7 +249,7 @@ function wordCard(word, r) {
   const shown = rows.slice(0, split ? 6 : 3);
   const lines = main.decision.label === "contested" || split ? [] : r.schools;
   return [
-    h("header", { class: "card-head" }, h("h2", { lang: "ta" }, bare(split ? word : main.headword)), verdict(r.label)),
+    h("header", { class: "card-head" }, h("h2", { lang: "ta" }, bare(split ? word : spoken(main.headword))), verdict(r.label)),
     formOf(word, r) || "",
     split ? h("p", { class: "quote" }, "The same spelling is more than one word:") : main.gloss && h("p", { class: "quote" }, said(main.gloss)),
     !split && h("div", { class: "sides" }, sidesOf(main).map((s) => sideCard(s, main.headword))),
@@ -243,7 +262,7 @@ function wordCard(word, r) {
 
 const ABOUT = {
   DEDR: "A Dravidian Etymological Dictionary by Burrow and Emeneau, second edition, 1984. It lists words that the Dravidian languages share, so Verchol asks it first.",
-  "Madras Tamil Lexicon": "The dictionary of the University of Madras, 1924 to 1936, with a supplement in 1939. It names the language that a loan comes from.",
+  "Madras Tamil Lexicon": "The dictionary of the University of Madras, 1924 to 1936, with a supplement in 1939. It names the language that a loan comes from. It prints a verb as its stem with தல் or த்தல், which is not a part of the word: உருவா-தல் is உருவாகு.",
   Wiktionary: "A dictionary written by volunteers. It decides only where DEDR and the Madras Tamil Lexicon leave a word open.",
   [SCHOOL]: "செந்தமிழ்ச் சொற்பிறப்பியல் பேரகரமுதலி, the etymological dictionary of the Government of Tamil Nadu, which follows Devaneya Pavanar. Verchol looks the word up at sorkuvai.tn.gov.in and quotes the derivation and the argument as they stand there. It traces many words to Tamil roots that the other dictionaries call loans. Where it does so for the same meaning, the word is marked as contested.",
   Spelling: "Some letters, and some letters at the start of a word, occur only in loans.",
@@ -278,12 +297,12 @@ function senseSection(sense, schools, open) {
   const own = schools.filter((s) => decision.parts.some((p) => stem(p.form) === s.form) || stem(headword) === s.form);
   const entries = own.flatMap((s) => (Array.isArray(s.entries) ? s.entries : []));
   return h("section", { class: "meaning" },
-    h("h2", {}, h("span", { lang: "ta" }, headword), " ", h("span", { class: "meaning-gloss" }, said(gloss))),
+    h("h2", {}, h("span", { lang: "ta" }, spoken(headword)), " ", h("span", { class: "meaning-gloss" }, said(gloss))),
     h("div", { class: "sides" }, sidesOf(sense).map((side) => {
       const steps = side.claims.find((c) => c.steps.length)?.steps;
       return h("section", { class: `side ${side.label ?? ""}` },
         h("h3", {}, sideTitle(side)),
-        side.parts ? h("p", { class: "path" }, marked(headword, side.parts)) : steps && path(steps),
+        side.parts ? built(headword, side.parts) : steps && path(steps),
         side.claims.length ? h("ul", { class: "statements" }, side.claims.map((c) => statement(c, headword, entries, open))) : h("p", { class: "none" }, "No source gives its origin."));
     })),
     decision.check && h("p", { class: "check" }, `${decision.check}.`),

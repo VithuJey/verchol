@@ -389,3 +389,16 @@ The owner asked for a clearer box, with ஆயுதம் as the example: from 
 - "வெகு → வெகு-த்தல்" and "கருடன்1 → கருடன்2" lead from a word to itself, so they are no origin.
 
 Of the words with a kept answer, 406 are contested, 376 before. Among the new ones: ஆயுதம், ஒட்டகம், உதகம், கம்பளம், தேசம், ஆரம்பம், அதிகாரம், கருடன். The box no longer says that the school calls a word Tamil when it only does so for another meaning.
+
+## D-33 உருவாகிறது: verbs as they are said, and answers kept for a day (2026-12-25)
+
+The owner saw உருவாகிறது "divided as uruva + thal, which is a wrong way to dissect the word". Four things were wrong.
+
+- **Shown wrongly.** The Lexicon prints a verb as its stem with -தல் or -த்தல் (உருவா-தல்). That is how a dictionary lists it, not how it is built. The word box and the word page now show the verb as it is said (உருவாகு, இரு, பேசு) and its parts with their meanings: உரு "form" + ஆகு "to come into existence". The Lexicon's own form stays only where its entry is cited. The review pages are unchanged.
+- **Not recognised.** உருவாகி, உருவான, உருவானது and உருவாகும் were read as உரு or உருவு "to unsheathe". The endings of ஆகு now lead to a listed verb built with it. ஆக, ஆன and ஆகும் also mean "as", "being" and "is", so they stay with the noun (காலமாக, அழகான) except for உருவாகு, உண்டாகு, உள்ளாகு and வெளியாகு. உருவாக்கம் leads to உருவாக்கு.
+- **The last part of a verb is a verb.** In "உண்டு + ஆ" the ஆ is ஆகு, not ஆ "cow". உண்டாகு and உண்டாக்கு were unclear for that reason alone and are now Tamil.
+- **One part, two origins.** The Lexicon prints உருவா-தல் as "rūpa + …", so it was a hybrid, although உரு "form" on its own was Tamil by DEDR 657. "DEDR first" (D-17) now holds for the first part of a compound too. It applies only if the Lexicon has the word before its own first hyphen from the same foreign form, DEDR has that word with the same meaning, and no other part is a loan (then the whole may have been borrowed as it stands). 49 Lexicon entries go from hybrid to Tamil, 25 of them not built on உரு: compounds of அரக்கு, அரசு, அனல், ஆமணக்கு, ஈழம், துளசி and others. **For the owner to confirm.** The Lexicon's *rūpa* stays printed beside it.
+
+On 2.7 million words of running text: Tamil 63.9 → 64.1 percent, unclear 16.9 → 16.8, hybrid 0.85 → 0.77, the others unchanged. Known to be still wrong: உருமேனியா (Romania) is read as உருமேனி, now Tamil and before a hybrid, and உருவாக்கிட is not recognised.
+
+**Kept for a day.** What sorkuvai.tn.gov.in answers is kept in the reader's browser for 24 hours, at most 500 words. A loan that comes up again is not asked for again, also after a reload or in the new tab of the full explanation. Failures and "Limit Exceeded" are not kept. It is `localStorage` and not `sessionStorage` because the latter is not shared with a new tab. The local engine already kept its answers in `data/sorkuvai/`.

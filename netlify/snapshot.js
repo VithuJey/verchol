@@ -51,6 +51,31 @@ const label = () => (words ??= once("data/text.json").then(reader).catch((e) => 
 const asked = new Map(); // word -> what the Etymological Dictionary's site has just said about it
 const contested = new Set(); // words that this made contested
 
+/** Its answers stay in this browser for a day, so a loan that comes up again, also in another tab, is not asked for
+ *  again (D-33). Failures are not kept. Without storage everything works, only with more questions. */
+const KEPT = "verchol-etymology-1", DAY = 24 * 60 * 60 * 1000, MOST = 500;
+function kept() {
+  try {
+    return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(KEPT)) ?? {}).filter(([, x]) => Date.now() - x.at < DAY));
+  } catch {
+    return {};
+  }
+}
+function recall(all) {
+  for (const [word, x] of Object.entries(all)) {
+    asked.set(word, x.entries);
+    if (x.contested) contested.add(word);
+  }
+}
+function keep(word, entries) {
+  try {
+    const all = Object.entries({ ...kept(), [word]: { at: Date.now(), entries, contested: contested.has(word) } });
+    localStorage.setItem(KEPT, JSON.stringify(Object.fromEntries(all.sort(([, a], [, b]) => b.at - a.at).slice(0, MOST))));
+  } catch { /* full or not allowed */ }
+}
+recall(kept());
+globalThis.addEventListener?.("storage", (e) => e.key === KEPT && recall(kept())); // from another tab
+
 /** Takes in the answers that came after this snapshot was made (D-29). */
 async function upToDate(result) {
   const read = await label();
@@ -78,7 +103,7 @@ async function stored(word) {
       ({ form, label, decision: (await find("words", form)).senses.find((s) => [label, label === "foreign" && "contested"].includes(s.decision.label))?.decision })));
     return alone({
       language: [...new Set(found.map((p) => p.decision?.language).filter(Boolean))].join(", "),
-      parts: found.map(({ form, label, decision }) => ({ form, label, language: decision?.language ?? "" })),
+      parts: found.map(({ form, label, decision }) => ({ form, label, language: decision?.language ?? "", gloss: "" })),
       evidence: found.flatMap((p) => p.decision?.evidence ?? []),
     }, "not listed: split into listed words");
   }
@@ -89,10 +114,15 @@ async function stored(word) {
 /** The Tamil Etymological Dictionary: what the repository keeps, else its own site, which allows this. */
 async function etymology(word) {
   if (asked.has(word)) return asked.get(word);
-  const kept = await find("etymology", word);
-  if (kept) return kept;
-  asked.set(word, await follow(await ask(word), async (other) => (await find("etymology", other)) ?? ask(other)));
+  const listed = await find("etymology", word);
+  if (listed) return listed;
+  let whole = true;
+  asked.set(word, await follow(await ask(word), async (other) => (await find("etymology", other)) ?? ask(other).catch((e) => {
+    whole = false;
+    throw e;
+  })));
   if ((await lookUp(word)).label === "contested") contested.add(word);
+  if (whole) keep(word, asked.get(word));
   return asked.get(word);
 }
 

@@ -77,6 +77,11 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 .side h3 { font-size: 1rem; font-weight: 400; }
 .path { display: flex; flex-wrap: wrap; gap: 0 0.45em; font: 1.3rem/1.5 var(--text); overflow-wrap: anywhere; }
 .path .step { color: var(--c, var(--soft)); font-family: "Anek Tamil", sans-serif; }
+.built { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.2rem 0.6rem; margin-top: 0.2rem; font: 1.3rem/1.5 var(--text); }
+.built .plus { color: var(--soft); }
+.piece { display: grid; justify-items: start; min-width: 0; overflow-wrap: anywhere; }
+.piece-gloss { display: block; max-width: 13rem; color: var(--soft); font: 0.9rem/1.35 "Anek Tamil", sans-serif; }
+.piece-gloss::first-letter { text-transform: uppercase; }
 .who { color: var(--soft); font-size: 0.9rem; line-height: 1.45; }
 .by_meaning { --c: var(--by-meaning); }
 .mark.by_meaning { border-bottom-width: 0.075em; }
@@ -182,6 +187,7 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 .meaning-gloss { margin-left: 0.4em; }
 .word .sides { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 2rem 2.5rem; margin-top: 1rem; align-items: start; }
 .word .side { padding-left: 1.2rem; }
+.word .side .built { font-size: 1.7rem; }
 .word .side .path { margin-top: 0.2rem; font-size: 1.7rem; }
 .statements li { margin-top: 1.1rem; }
 .statements h4 { margin: 0; font-size: 1rem; font-weight: 550; }

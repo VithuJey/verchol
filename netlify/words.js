@@ -22,6 +22,8 @@ export function stripper(rules) {
   const afterPast = new RegExp(rules.after_past, "y");
   const afterHard = new RegExp(rules.after_hard, "y");
   const wholes = rules.whole.map(([p, stem, verb]) => [new RegExp(`^${p}`), stem, verb]);
+  const becomes = rules.become.map((p) => new RegExp(`^${p}`));
+  const making = new RegExp(`^${rules.making}`);
   const helpers = new RegExp(rules.helpers);
   const matches = (pattern, word, at) => {
     pattern.lastIndex = at;
@@ -157,6 +159,12 @@ export function stripper(rules) {
     let verbSize = 0;
     let bare = false;
     const all = readings(word, listed);
+    for (const [w] of all) {
+      for (const pattern of becomes) {
+        const stem = w.match(pattern)?.[1];
+        if (stem && listed(stem, "weak") && (w === word || !w.endsWith("ku"))) return [[stem, true]];
+      }
+    }
     for (const [w, helped] of all) {
       for (const [pattern, stem, verb] of wholes) {
         if (!helped && pattern.test(w) && (verb ? ["weak", "strong"] : ["noun"]).some((k) => listed(stem, k))) return [[stem, verb]];
@@ -184,6 +192,8 @@ export function stripper(rules) {
     return stems;
   };
   const strip = (word, listed) => {
+    const made = word.match(making);
+    if (made && listed(`${made[1]}u`, "weak")) return [[`${made[1]}u`, true]];
     for (const find of [most, pointed]) {
       const stems = find(word, listed);
       if (stems.length) return stems;

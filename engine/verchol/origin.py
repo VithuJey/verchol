@@ -81,6 +81,7 @@ class Part:
     form: str
     label: Label
     language: str = ""
+    gloss: str = ""  # in a few words, where it is clear which entry the part is
 
 
 @dataclass(frozen=True)
@@ -240,6 +241,10 @@ class OriginEngine:
         # spelling -> the entry people usually mean by it, once the owner has confirmed it (D-31)
         self.usual = {u["word"]: self.by_id[u["is"]] for u in usual if u.get("confirmed") and u["is"] in self.by_id}
         self.kinds = {(translit(e.stem), self._kind(e)) for e in self.entries}
+        self.by_printed: dict[tuple[str, str], list[int]] = defaultdict(list)  # loan form -> words the Lexicon has from it
+        for i, e in enumerate(self.entries):
+            if not e.verb and not e.r.get("compound") and len(origin := e.r.get("origin", ())) == 1 and "form" in origin[0]:
+                self.by_printed[origin[0].get("language", ""), origin[0]["form"]].append(i)
         self.dedr_meaning: dict[str, list[tuple[str, dict[str, Any], frozenset[str]]]] = defaultdict(list)
         for n, e in dedr.entries.items():
             tamil = [f for f in e["forms"] if f["language"] == "Tamil" and not f.get("doubtful")]
@@ -803,9 +808,10 @@ class OriginEngine:
         evidence = [self._cite(e, f"{prob}from {shown}{rest}")]
         parts: list[Part] = []
         waits: set[str] = set()
+        base: int | None = None
 
-        def add(form: str, d: Decision) -> None:
-            parts.append(Part(form, d.label, d.language))
+        def add(form: str, d: Decision, gloss: str = "") -> None:
+            parts.append(Part(form, d.label, d.language, gloss))
             evidence.extend(x for x in d.evidence if x not in evidence)
             waits.update(d.waits_for)
 
@@ -815,8 +821,10 @@ class OriginEngine:
                 add(form, Decision(Label.TAMIL))
             elif language == "Tamil":
                 found = [j for j in self._targets(form) if j != i]
+                if e.verb and m is members[-1] and len(members) > 1 and not rest:  # a verb ends in a verb: "உண்டு + ஆ" is not "cow"
+                    found = [j for j in found if self.entries[j].verb] or [j for j in self._targets(f"{form}-") if j != i]
                 if found:
-                    add(form, self._agree(found, e, f"which:{form}", i))
+                    add(form, self._agree(found, e, f"which:{form}", i), self._part_gloss(found, e))
                 elif dedr := self.dedr_meaning.get(dedr_key(translit(_head(form)[0]))):
                     n, f, _ = dedr[0]
                     add(form, Decision(Label.TAMIL, (self._cite_dedr(n, f),))
@@ -827,17 +835,50 @@ class OriginEngine:
             elif language in DRAVIDIAN_LANGUAGES:
                 add(form, Decision(Label.DRAVIDIAN, language=language))
             else:
-                add(form, Decision(Label.FOREIGN, language=language or ""))
+                if r.get("compound") and m is members[0]:
+                    base = self._base(e, language or "", form)
+                add(form if base is None else self.entries[base].stem, Decision(Label.FOREIGN, language=language or ""),
+                    "" if base is None else self._part_gloss([base], e))
         if r.get("last_part_omitted"):
             for form, found in self._omitted_parts(e, i):
                 self._used_by[f"part:{form}"].add(i)
                 if found:
-                    add(self.entries[found[0]].stem, self._agree(found, e, f"part:{form}", i))
+                    add(self.entries[found[0]].stem, self._agree(found, e, f"part:{form}", i), self._part_gloss(found, e))
                 else:
                     script = GRANTHA.search(e.stem) and re.search("[jśṣshš]", form)
                     add(form, self._reviewed(f"part:{form}", form) or self._grantha(form) if script
                         else self._reviewed(f"part:{form}", form) or Decision(Label.UNCLEAR, waits_for=frozenset({f"part:{form}"})))
+        if base is not None and (own := self._look(base)).label == Label.TAMIL and any(x.source == "DEDR" for x in own.evidence) \
+                and not {p.label for p in parts[1:]} & {Label.FOREIGN, Label.HYBRID, Label.FOREIGN_OR_HYBRID}:
+            # DEDR comes first (D-17), so the part is what it is on its own: உரு "form" in உருவா-தல். With a second
+            # loan the whole may have been borrowed as it stands (D-33).
+            stem = self.entries[base].stem
+            says = f"{stem} + …, with {stem} {prob}from {shown}. DEDR, which comes first, has {stem} as Dravidian"
+            evidence = [self._cite(e, says), *own.evidence, *(x for x in evidence[1:] if x not in own.evidence)]
+            parts[0] = Part(stem, own.label, gloss=parts[0].gloss)
         return self._combine(parts, evidence, waits)
+
+    def _base(self, e: _Entry, language: str, form: str) -> int | None:
+        """The Tamil spelling of a loan at the start of a compound, "rūpa + …": the word before the Lexicon's own first
+        hyphen, if the Lexicon has that word from the same form. The one with a DEDR entry comes first."""
+        first = _roman(e.r.get("translit", "").partition("-")[0])
+        found = [j for j in self.by_printed.get((language, form), ()) if self.entries[j].stem != e.stem and len(first) > 1
+                 and translit(self.entries[j].stem) == first]
+        return min(found, key=lambda j: not self._dedr(self.entries[j])[0], default=None)
+
+    def _part_gloss(self, found: list[int], e: _Entry) -> str:
+        """What a part means, if one entry is meant: the first words of the Lexicon's gloss, else of DEDR's."""
+        def weak(j: int) -> bool:
+            return not re.search("த்தல்", self.entries[j].r["headword"])
+        for keep in (lambda j: self.entries[j].verb and weak(j) if e.verb else True,
+                     lambda j: not self.entries[j].r.get("supplement"), lambda j: bool(self.entries[j].meaning & e.meaning)):
+            if len(found) > 1:
+                found = [j for j in found if keep(j)] or found
+        if len(found) != 1:
+            return ""
+        said = [self.entries[found[0]].r.get("gloss", "")]
+        said += [x.says.partition(": ")[2] for x in self._look(found[0]).evidence if x.source == "DEDR"]
+        return next((g for s in said if (g := re.split(r"[,;.:(]", s)[0].strip())), "")
 
     @staticmethod
     def _combine(parts: list[Part], evidence: list[Evidence], waits: set[str]) -> Decision:

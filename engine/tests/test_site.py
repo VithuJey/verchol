@@ -189,3 +189,32 @@ def test_a_live_answer_can_make_a_loan_contested():
         (w) => (w === "கடம்" ? "foreign" : "unclear")))""", {"sense": sense, "answers": answers}, page)
     assert [bool(x) for x in got] == [True, False, False, False]
     assert got[0]["decision"]["label"] == "contested" and got[0]["also"][0]["says"] == "cloth: பட்டம் → படம்"
+
+
+def test_a_live_answer_is_kept_for_a_day(tmp_path):
+    """D-33: the dictionary's site is asked once, by any tab; a failure is not kept."""
+    for path in ("netlify/snapshot.js", "netlify/words.js", "engine/verchol/page/sorkuvai.js"):
+        shutil.copy(ROOT / path, tmp_path)
+    (tmp_path / "package.json").write_text('{"type": "module"}')
+    engine = OriginEngine(MtlLexicon([rec(901, "காலம்", "Time", "Sanskrit")]), DedrLexicon([]))
+    index = {"questions": 1, "words": 1, "etymology": 1}
+    words = {"காலம்": {"word": "காலம்", "label": "foreign", "note": "", "senses": [{"id": "x", "headword": "காலம்", "gloss": "Time", "verb": False,
+             "decision": {"label": "foreign", "language": "Sanskrit", "parts": [], "evidence": []}}]}}
+    given = {"files": {"data/index.json": index, "data/words/0.json": words, "data/etymology/0.json": {},
+                       "data/text.json": script("build_site").text_index(engine)},
+             "answer": {"status": "Success", "list2": [{"list": ["<b>காலம்</b>kālam,<BR>பெ.(n.)<BR>time<BR>[கால் → காலம்]<BR>"]}]}}
+    got = in_node("""async (_, g) => {
+        const kept = new Map(), log = []; let asked = 0, limit = true, now = 1e12;
+        Date.now = () => now;
+        globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+        globalThis.fetch = async (url) => ({ ok: true, json: async () => g.files[url] ?? (asked++, limit ? { status: "Limit Exceeded" } : g.answer) });
+        const tab = async (n) => {
+            await import(MODULE + "?" + n);
+            const before = asked, label = async () => (await globalThis.verchol.call("origin/words", { words: ["காலம்"] }))["காலம்"].label;
+            const first = await label();
+            const says = await globalThis.verchol.call("origin/etymology", { word: "காலம்" }).then((x) => x.length, () => "failed");
+            log.push([first, says, await label(), asked - before]);
+        };
+        await tab(1); limit = false; await tab(2); await tab(3); now += 864e5; await tab(4);
+        return log; }""".replace("MODULE", json.dumps((tmp_path / "snapshot.js").as_uri())), given)
+    assert got == [["foreign", "failed", "foreign", 1], ["foreign", 1, "contested", 1], ["contested", 1, "contested", 0], ["foreign", 1, "contested", 1]]

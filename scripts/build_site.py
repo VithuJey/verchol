@@ -80,6 +80,7 @@ def rules() -> dict[str, Any]:
         "strong": endings._STRONG.pattern, "weak": endings._WEAK.pattern,
         "after_past": endings._AFTER_PAST.pattern, "hard": endings._HARD, "after_hard": endings._AFTER_HARD.pattern,
         "whole": [[p.pattern, stem, verb] for p, stem, verb in endings._WHOLE],
+        "become": [p.pattern for p in endings._BECOME], "making": endings._MAKING.pattern,
         "helpers": endings._HELPERS.pattern, "grantha": GRANTHA.pattern,
         "first": FIRST.pattern, "sound": SOUND.pattern, "sign": SIGN,
         "finals": _FINALS, "initials": _INITIALS,

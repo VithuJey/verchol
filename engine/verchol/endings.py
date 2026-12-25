@@ -153,6 +153,15 @@ _WHOLE = tuple((re.compile(rf"(?:{pattern})$"), stem, verb) for pattern, stem, v
     (r"ēt(?:ō|āvatu|ēṉum|um)", "ētu", False), ("atē", "atu", False), ("itē", "itu", False), ("ippa", "ippōtu", False)))
 
 
+# Verbs built with ஆகு "become", which the Lexicon prints as உருவா-தல்: உருவாகிறது, குணமாகி, காலமானார். The forms that
+# also say "as, being, is" stay with the noun (காலமாக, அழகான), except for the few verbs named here (D-33).
+_BECOME = tuple(re.compile(rf"({base}ā)(?:{forms})$") for base, forms in (
+    (".{2,}", r"(?:kiṟ|kiṉṟ)" + _PERSON + r"|ku(?:tal\S*)?|ki[kctp]?|ki(?:viṭ|yiru|yuḷḷ|k?koṇṭ|k?koḷ)\S+|ṉ(?:ēṉ|āṉ|āḷ|ār|ārkaḷ|ōm|aṉar)|"
+              r"v(?:ēṉ|āṉ|āḷ|ār|ārkaḷ|ōm)|kāmal|kāta|kātu|kavillai|yiṟṟu|yiṉa|tal(?:ai|āl|iṉ|ukku|um)?"),
+    ("(?:uruv|uṇṭ|uḷḷ|veḷiy)", rf"ka[kctp]?|kavē|kavum|kalām|kum|ṉ{_PERSON}|v{_PERSON}|kiya\S*")))
+_MAKING = re.compile(r"(.{2,}ākk)a(?:m|mum|mē|tt\S+|ṅkaḷ\S*)$")  # உருவாக்கம் "making", from உருவாக்கு
+
+
 def _verb(word: str, listed: Listed) -> Iterator[tuple[int, str]]:
     for pattern, kind in ((_STRONG, "strong"), (_WEAK, "weak")):
         for at in range(2, len(word)):
@@ -208,6 +217,9 @@ def _readings(word: str, listed: Listed) -> Iterator[tuple[str, bool]]:
 
 def strip(word: str, listed: Listed) -> list[tuple[str, bool]]:
     """(stem, is it a verb), for each dictionary word that ``word`` may be a form of."""
+    made = _MAKING.match(word)
+    if made and listed(made[1] + "u", "weak"):
+        return [(made[1] + "u", True)]
     return _strip(word, listed) or _pointed(word, listed) or [(s, False) for s in _short(word, listed)]
 
 
@@ -224,6 +236,10 @@ def _strip(word: str, listed: Listed) -> list[tuple[str, bool]]:
         if word.startswith(start) and any(listed(stem, k) for k in (("weak", "strong") if verb else ("noun",))):
             return [(stem, verb)]
     readings = list(_readings(word, listed))
+    for w, _ in readings:
+        for pattern in _BECOME:
+            if (m := pattern.match(w)) and listed(m[1], "weak") and (w == word or not w.endswith("ku")):  # ஒன்றாகும்: "is one"
+                return [(m[1], True)]
     for w, helped in readings:
         for pattern, stem, verb in _WHOLE:
             if not helped and pattern.match(w) and any(
