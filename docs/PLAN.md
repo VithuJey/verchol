@@ -94,12 +94,21 @@ Asked for by the owner on 2026-12-24. **Not started.** A click on a loanword in 
 
 A synonym can fit one meaning and not another, so suggestions belong to a meaning, not to a spelling.
 
-## Later: pick the meaning from the sentence
+## Later: a language model for meanings and long words
 
-Asked for by the owner on 2026-12-24. **Not started.** A word that "depends on the meaning" (10% of the owner's essay) gets no single label, because Verchol does not know which meaning a sentence uses (D-21). A person, or a language model, can tell.
+Asked for by the owner on 2026-12-24 and 2026-12-25 ("Think about training an NLP model to do this"). **Not started; the owner said "not now".**
 
-**How it would work.** A language model reads the sentence and picks one of the meanings the dictionaries list, or says "not sure". The dictionaries then say whether that meaning is Tamil or a loan. The model never decides an origin, because an origin needs a source that can be cited.
+**A model never decides an origin.** An origin needs a source that can be cited, and a model trained on the Lexicon's labels would mostly copy the Lexicon. At most it suggests which unclear words look like loans, for the review queue.
 
-**First:** the owner labels a few paragraphs as a test set. Without it nobody can say whether a model beats the present rules.
+| Job | What it is for | How |
+| --- | --- | --- |
+| 1. Pick the meaning from the sentence | Words that depend on the meaning (3.4% of the words in the texts of D-31), and words whose usual meaning is wrong in a sentence | The model picks one of the meanings the dictionaries list, or says "not sure". The dictionaries then say where that meaning is from |
+| 2. Split long words, find names | Most of the unclear words (16.9%). In a random sample of 100, about a quarter were names, most others long or joined forms such as போயிருந்தபோது | Train on forms that `endings.py` already splits, and on existing name data. A split still counts only if a dictionary lists the stem |
 
-**Still for the owner to decide:** which model, who pays for it, and that the text would then leave the browser, which it does not do today.
+**Steps**
+
+1. **Test set.** The owner labels 200 sentences from the Wikipedia and Wikisource texts, each with one highlighted word and its possible meanings. Ambiguous, unclear and already labelled words are mixed, so it also shows how often today's labels are right. Without it nobody can say whether a model beats the present rules.
+2. **A large language model without training**, on job 1, compared with the rules on that test set.
+3. **A model of our own, only if step 2 shows a clear gain.** Fine-tune one that knows Tamil, such as IndicBERT v2 (MIT) or MuRIL (Apache-2.0). The large model labels practice sentences and the owner checks a sample. For names there is Naamapadam (CC0). The test set is never used for training.
+
+**Still for the owner to decide:** which model, who pays for it, and whether text may leave the browser. It does not today, and these models are probably too big to run there.
