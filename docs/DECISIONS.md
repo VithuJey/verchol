@@ -372,4 +372,4 @@ These are shares of words with a label, not of correct labels.
 
 **The usual meaning.** `data/usual/usual.jsonl` names, for 50 spellings, the Lexicon entry that people usually mean: ஒரு "one", not "sheep"; கூறி from கூறு "say", not a fish. Its label then decides alone, also for inflected forms. The other meanings stay in the word's box. The list says which meaning is usual, never where a word is from.
 
-**A line counts only when `confirmed` has a date. All 50 are proposals and wait for the owner.** So do six roots, all proposed as Tamil in the review queue: `which:அ` ("that", in அவன், அவள்), `which:நாம்`, `which:தாம்`, `which:பத்து` ("ten"), `which:உள்` ("inside") and `part:pōtu` ("time", in இப்போது). The last column of the table counts both.
+**A line counts only when `confirmed` has a date. The owner confirmed all 50 on 2026-12-25**, and with them six roots as Tamil, now in `data/reviews/origin.jsonl`: `which:அ` ("that", in அவன், அவள்), `which:நாம்`, `which:தாம்`, `which:பத்து` ("ten"), `which:உள்` ("inside") and `part:pōtu` ("time", in இப்போது). The last column of the table counts both.
