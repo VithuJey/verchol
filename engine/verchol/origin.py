@@ -35,7 +35,7 @@ from .translit import translit
 from .wiktionary import SOURCE as WIKTIONARY
 from .wiktionary import Wiktionary
 from .sorkuvai import SOURCE as SCHOOL
-from .sorkuvai import Entry, EtymologicalDictionary, start, view
+from .sorkuvai import Entry, EtymologicalDictionary, page, start, view
 from .wiktionary import origin as wiktionary_origin
 
 LEXICON = "Madras Tamil Lexicon"
@@ -506,7 +506,7 @@ class OriginEngine:
         if not (school := self._defended(e, d)):
             return None
         loan, tamil, other = [*d.evidence], [Evidence(
-            SCHOOL, x.headword, f"{x.meaning}: {x.origin}", "https://sorkuvai.tn.gov.in/") for x in school], []
+            SCHOOL, x.headword, f"{x.meaning}: {x.origin}", page(x.headword)) for x in school], []
         for r in self.wiktionary.by_word.get(e.stem, ()):
             if (r["pos"] == "verb") != e.verb or not (r.get("etymology") or r.get("origin")) \
                     or not _meaning(r["gloss"], r.get("more", "")) & e.meaning:
@@ -530,9 +530,15 @@ class OriginEngine:
                         for x in self._defended(t, self._decide(self.by_id[t.id]), seen | {e.stem})]
             meaning = frozenset().union(*(t.meaning for t in targets))
         plain = e.r.get("gloss", "").lower().split(",")[0]  # "plant" is too common a word to be compared otherwise
-        same = [x for x in self.school.get(e.stem, ()) if view(x.origin) and (
-            _meaning(x.meaning) & e.first or 2 * len(_meaning(x.meaning) & meaning) >= len(_meaning(x.meaning)) > 0
-            or plain and x.meaning.lower().split(",")[0] == plain)]
+
+        def shared(x: Entry) -> str:
+            """The meaning they have in common. One that is printed later must share half its words (D-32)."""
+            if (m := _meaning(x.meaning)) & e.first or 2 * len(m & meaning) >= len(m) > 0:
+                return x.meaning
+            return next((t for t in (x.meaning, *x.later) if 2 * len((m := _meaning(t)) & e.first) >= len(m) > 0
+                         or plain and t.lower().split(",")[0].strip() == plain), "")
+
+        same = [replace(x, meaning=m) for x in self.school.get(e.stem, ()) if view(x.origin) and (m := shared(x))]
         same = [x for x in same if _meaning(x.meaning) & e.first] or same  # the main meaning, if it is there
         if any(view(x.origin) == "loan" for x in same):
             return []

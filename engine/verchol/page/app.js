@@ -1,6 +1,6 @@
 // The review page. No build step: the engine serves these files as they are.
 
-import { alike, stem, view } from "./sorkuvai.js";
+import { chain, means, page as schoolPage, stem, view } from "./sorkuvai.js";
 
 const LABELS = {
   tamil: "Tamil",
@@ -99,47 +99,14 @@ const VIEWS = { tamil: ["tamil", "Tamil"], lent: ["tamil", "Tamil, and lent to S
 const raised = (form) => form.replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
 
 /** One entry of the Etymological Dictionary. */
-function schoolEntry({ headword, meaning, origin }) {
+function schoolEntry({ headword, meaning, origin, see }) {
   const [label, says] = VIEWS[view(origin)] ?? [];
   return h("article", { class: "sense" },
     h("h3", { lang: "ta" }, raised(headword)),
+    see && h("p", { class: "none" }, "See ", h("span", { lang: "ta" }, raised(see))),
     meaning && h("p", { class: "quote" }, meaning),
     says && h("span", { class: `verdict ${label}` }, says),
     h("p", { class: origin ? "quote" : "none" }, origin || "No origin given"));
-}
-
-/** What Pavanar's school says about a word from Sanskrit, the entries with the same meaning first. */
-function school(word, glosses) {
-  const line = h("p", { class: "tip-verdict", hidden: true });
-  const box = h("section", { class: "school" }, h("h2", {}, "Pavanar's school"), h("p", { class: "none caution" }, "In the ",
-    h("a", { href: "https://sorkuvai.tn.gov.in/", target: "_blank", rel: "noreferrer" }, "Tamil Etymological Dictionary")));
-  const waiting = h("p", { class: "none", role: "status" }, `Looking up ${word}.`);
-  box.append(waiting);
-  const load = async () => {
-    try {
-      const entries = await call("origin/etymology", { word });
-      const same = entries.filter((e) => glosses.some((g) => alike(g, e.meaning)));
-      const shown = same.length ? same : entries.filter((e) => e.origin);
-      const rest = entries.filter((e) => !shown.includes(e));
-      const more = rest.length > 0 && h("button", { class: "plain", onclick: () => more.replaceWith(...rest.map(schoolEntry)) },
-        `Show ${rest.length} other ${rest.length > 1 ? "meanings" : "meaning"}`);
-      const views = [...new Set(shown.map((e) => view(e.origin)).filter(Boolean))];
-      if (views.length) {
-        const [label, says] = views.length > 1 ? ["by_meaning", LABELS.by_meaning] : VIEWS[views[0]];
-        line.append(h("button", { class: "school-link", onclick: () => box.scrollIntoView({ block: "start" }) }, "Pavanar's school"), ": ",
-          h("span", { class: `verdict ${label}` }, says));
-        line.hidden = false;
-      }
-      waiting.replaceWith(...[
-        !entries.length && h("p", { class: "none" }, `Its dictionary has no entry for ${word} online.`),
-        entries.length > 0 && glosses.length > 0 && !same.length && h("p", { class: "none" }, "Listed, but not clearly with this meaning."),
-        ...shown.map(schoolEntry), more,
-      ].filter(Boolean));
-    } catch (e) {
-      waiting.textContent = e.message;
-    }
-  };
-  return { line, box, load };
 }
 
 /** The Sanskrit words behind a word, with their meanings: of a hybrid only the parts from Sanskrit. */
@@ -154,6 +121,210 @@ function fromSanskrit(senses) {
     }
   }
   return [...found];
+}
+
+// ---------- one word: the box in the notepad, and the page with the full explanation (D-32) ----------
+
+const SCHOOL = "Pavanar's school";
+/** A meaning without the "See" at its end, whose target is not kept. */
+const said = (gloss) => gloss?.replace(/[.;,\s]*\bSee$/, "") || "No meaning given";
+const LOAN = /(?:borrowed|derived|inherited|from)[^.]*(?:Sanskrit|Pali|Prakrit)|: (?:Sanskrit|Pali|Prakrit) /i;
+const out = { target: "_blank", rel: "noreferrer" };
+
+/** The steps of a derivation, in the order in which it is said to have happened. */
+function path(steps) {
+  return h("p", { class: "path" }, steps.flatMap((x, i) => [i > 0 && h("span", { class: "step", "aria-label": "became" }, "→"), h("span", {}, raised(x))]));
+}
+
+/** What a source says, taken apart: the steps from the first form to the word, as far as they are printed. */
+function claim(e, headword) {
+  if (e.source === SCHOOL) {
+    const at = e.says.indexOf(": ");
+    const origin = e.says.slice(at + 2);
+    return { ...e, meaning: e.says.slice(0, at), origin, steps: chain(origin, stem(e.entry)), under: stem(e.entry) !== stem(headword) && raised(e.entry) };
+  }
+  const form = e.says.match(/^from (?:\p{Lu}[\p{L}-]*\s)+(.+)$/u)?.[1];
+  return { ...e, steps: form ? [form, bare(headword)] : [] };
+}
+
+/** The sides of a word: who calls it what. */
+function sidesOf({ headword, decision, also = [], other = [] }) {
+  const { label, language, evidence } = decision;
+  const claims = (list) => list.map((e) => claim(e, headword));
+  if (label === "contested") {
+    const loan = other.filter((e) => LOAN.test(e.says));
+    const none = other.filter((e) => !loan.includes(e));
+    return [{ label: "foreign", language, claims: claims([...evidence, ...loan]) }, { label: "tamil", claims: claims(also) },
+      ...(none.length ? [{ claims: claims(none) }] : [])];
+  }
+  const agrees = (e) => ["foreign", "hybrid", "foreign_or_hybrid"].includes(label) && LOAN.test(e.says);
+  const apart = also.filter((e) => !agrees(e));
+  return [{ label, language, claims: claims([...evidence, ...also.filter(agrees)]), parts: decision.parts.length ? decision : undefined },
+    ...(apart.length ? [{ claims: claims(apart) }] : [])];
+}
+
+const sideTitle = ({ label, language }) => (label ? verdict(label, language) : h("span", { class: "none" }, "Takes no side"));
+const link = (e, text = e.source) => (e.url ? h("a", { href: e.url, ...out }, text) : text);
+
+/** One side in the box: its derivation, then its sources by name. */
+function sideCard(side, headword) {
+  const { claims, parts, label } = side;
+  const steps = claims.find((c) => c.steps.length)?.steps;
+  const names = [...new Map(claims.map((c) => [c.source, c])).values()];
+  const under = claims.find((c) => c.under);
+  return h("section", { class: `side ${label ?? ""}` },
+    (label !== "unclear" || names.length > 0) && h("h3", {}, sideTitle(side)),
+    parts ? h("p", { class: "path" }, marked(headword, parts)) : steps ? path(steps) : claims[0] && h("p", { class: "quote brief" }, claims[0].origin ?? claims[0].says),
+    names.length ? h("p", { class: "who" }, names.flatMap((c, i) => [i > 0 && ", ", link(c)]), under && [", under ", h("span", { lang: "ta" }, under.under), ` “${under.meaning}”`])
+      : h("p", { class: "who" }, "No source gives its origin."));
+}
+
+/** What the school says where it does not make a word contested. entries: undefined while it is being asked, or an error. */
+function schoolLine(form, glosses, entries) {
+  const line = (...text) => h("p", { class: "school-line" }, h("a", { href: schoolPage(form), ...out }, SCHOOL), ...text);
+  if (!entries) return line(` is being asked about ${form}.`);
+  if (entries instanceof Error) return line(`: ${entries.message}`);
+  if (!entries.length) return line(` has no entry for ${form} online.`);
+  const same = glosses.length ? entries.filter((e) => glosses.some((g) => means(e, g))) : entries;
+  if (!same.length) return line(` lists ${form}, but not with this meaning.`);
+  const told = same.find((e) => view(e.origin));
+  if (!told) return line(` lists ${form} without an origin that can be read.`);
+  const steps = chain(told.origin, stem(told.headword));
+  return h("div", {}, line(view(told.origin) === "loan" ? " calls it a loan too:" : ` on ${form}:`),
+    steps.length ? path(steps) : h("p", { class: "quote brief" }, told.origin));
+}
+
+/** Everything there is on a word. The first answer comes at once, the second when the school was asked too. */
+async function* facts(word) {
+  const ask = () => call(`origin/words/${encodeURIComponent(word)}`);
+  const first = await ask();
+  const forms = fromSanskrit(first.senses);
+  if (!forms.length) {
+    yield { ...first, schools: [] };
+    return;
+  }
+  yield { ...first, schools: forms.map(([form, glosses]) => ({ form, glosses })) };
+  const schools = await Promise.all(forms.map(async ([form, glosses]) =>
+    ({ form, glosses, entries: await call("origin/etymology", { word: form }).catch((e) => e) })));
+  yield { ...await ask(), schools }; // the answer can have made it contested
+}
+
+/** The meaning that the label rests on, and the others. */
+function mainSense({ senses, label }) {
+  const main = senses.find((s) => s.decision.label === label) ?? senses[0];
+  return [main, senses.filter((s) => s !== main)];
+}
+
+const formOf = (word, { note, senses }) => note === "ending removed" && stem(senses[0].headword) !== word
+  && h("p", { class: "none" }, h("span", { lang: "ta" }, word), " is a form of ", h("span", { lang: "ta" }, bare(senses[0].headword)), ".");
+
+function meaningRow({ headword, gloss, decision }) {
+  return h("li", {}, h("span", { class: "row-form", lang: "ta" }, headword), h("span", { class: "row-gloss" }, said(gloss)), verdict(decision.label, decision.language));
+}
+
+/** The box: one screen, who says what. */
+function wordCard(word, r) {
+  const [main, others] = mainSense(r);
+  const split = r.label === "by_meaning";
+  const rows = split ? r.senses : others;
+  const shown = rows.slice(0, split ? 6 : 3);
+  const lines = main.decision.label === "contested" || split ? [] : r.schools;
+  return [
+    h("header", { class: "card-head" }, h("h2", { lang: "ta" }, bare(split ? word : main.headword)), verdict(r.label)),
+    formOf(word, r) || "",
+    split ? h("p", { class: "quote" }, "The same spelling is more than one word:") : main.gloss && h("p", { class: "quote" }, said(main.gloss)),
+    !split && h("div", { class: "sides" }, sidesOf(main).map((s) => sideCard(s, main.headword))),
+    ...lines.map((s) => schoolLine(s.form, s.glosses, s.entries)),
+    !split && rows.length > 0 && h("h3", { class: "rows-title" }, "Also listed"),
+    rows.length > 0 && h("ul", { class: "rows" }, shown.map(meaningRow)),
+    rows.length > shown.length && h("p", { class: "none" }, `And ${rows.length - shown.length} more.`),
+  ].filter(Boolean);
+}
+
+const ABOUT = {
+  DEDR: "A Dravidian Etymological Dictionary by Burrow and Emeneau, second edition, 1984. It lists words that the Dravidian languages share, so Verchol asks it first.",
+  "Madras Tamil Lexicon": "The dictionary of the University of Madras, 1924 to 1936, with a supplement in 1939. It names the language that a loan comes from.",
+  Wiktionary: "A dictionary written by volunteers. It decides only where DEDR and the Madras Tamil Lexicon leave a word open.",
+  [SCHOOL]: "செந்தமிழ்ச் சொற்பிறப்பியல் பேரகரமுதலி, the etymological dictionary of the Government of Tamil Nadu, which follows Devaneya Pavanar. Verchol looks the word up at sorkuvai.tn.gov.in and quotes the derivation and the argument as they stand there. It traces many words to Tamil roots that the other dictionaries call loans. Where it does so for the same meaning, the word is marked as contested.",
+  Spelling: "Some letters, and some letters at the start of a word, occur only in loans.",
+  "Owner's review": "Decided by hand on the review pages, with a reason.",
+};
+const LEAD = {
+  tamil: () => "The sources have it as Tamil.",
+  other_dravidian: (l) => `It comes from ${l || "another Dravidian language"}, a relative of Tamil.`,
+  foreign: (l) => `A loan${l ? ` from ${l}` : ""}.`,
+  hybrid: (l) => `Built from Tamil and a loan${l ? ` from ${l}` : ""}.`,
+  foreign_or_hybrid: () => "A loan, fully or partly.",
+  contested: (l) => `The sources disagree: some have it from ${l || "another language"}, others from Tamil.`,
+  by_meaning: () => "The same spelling is more than one word, and they have different origins.",
+  unclear: () => "No source settles where it comes from.",
+};
+
+/** What one source says, in full. entries: the school's, which also hold its argument. */
+function statement(c, headword, entries, open) {
+  const e = c.source === SCHOOL && entries.find((x) => x.headword === c.entry && c.says.endsWith(x.origin));
+  return h("li", {},
+    h("h4", {}, link(c, `${c.source}, ${raised(c.entry)}`)),
+    c.source === SCHOOL ? [
+      c.under && h("p", { class: "none" }, "The dictionary sends the reader there from ", h("span", { lang: "ta" }, bare(headword)), "."),
+      h("p", { class: "quote" }, `“${c.meaning}”`),
+      c.steps.join(" → ") !== c.origin.replace(/\.$/, "") && h("p", { class: "quote", lang: "ta" }, c.origin),
+      e?.why && h("details", { open }, h("summary", {}, "Its argument"), h("p", { class: "quote", lang: "ta" }, e.why)),
+    ] : h("p", { class: "quote" }, c.says));
+}
+
+function senseSection(sense, schools, open) {
+  const { headword, gloss, decision } = sense;
+  const own = schools.filter((s) => decision.parts.some((p) => stem(p.form) === s.form) || stem(headword) === s.form);
+  const entries = own.flatMap((s) => (Array.isArray(s.entries) ? s.entries : []));
+  return h("section", { class: "meaning" },
+    h("h2", {}, h("span", { lang: "ta" }, headword), " ", h("span", { class: "meaning-gloss" }, said(gloss))),
+    h("div", { class: "sides" }, sidesOf(sense).map((side) => {
+      const steps = side.claims.find((c) => c.steps.length)?.steps;
+      return h("section", { class: `side ${side.label ?? ""}` },
+        h("h3", {}, sideTitle(side)),
+        side.parts ? h("p", { class: "path" }, marked(headword, side.parts)) : steps && path(steps),
+        side.claims.length ? h("ul", { class: "statements" }, side.claims.map((c) => statement(c, headword, entries, open))) : h("p", { class: "none" }, "No source gives its origin."));
+    })),
+    decision.check && h("p", { class: "check" }, `${decision.check}.`),
+    decision.label !== "contested" && own.map((s) => schoolLine(s.form, decision.parts.length || !gloss ? [] : [gloss], s.entries)));
+}
+
+/** A word on a page of its own, to read and to link to. */
+function wordPage(word) {
+  main.className = "word";
+  main.replaceChildren(h("p", { class: "loading", role: "status" }, site ? "Loading." : "Reading the dictionaries. The first time takes up to 20 seconds."));
+  const here = location.hash;
+  const draw = (r) => {
+    const [first, others] = mainSense(r);
+    const { decision } = first;
+    const used = new Set(r.senses.flatMap((s) => [...s.decision.evidence, ...(s.also ?? []), ...(s.other ?? [])].map((e) => e.source)));
+    if (r.schools.length) used.add(SCHOOL);
+    const quoted = new Set(r.senses.flatMap((s) => (s.also ?? []).filter((e) => e.source === SCHOOL).map((e) => e.entry + e.says.slice(e.says.indexOf(": ")))));
+    const rest = r.schools.flatMap((s) => (Array.isArray(s.entries) ? s.entries : [])).filter((e) => !quoted.has(`${e.headword}: ${e.origin}`));
+    main.replaceChildren(...[
+      h("h1", { lang: "ta" }, marked(word, r.label === "hybrid" && r.senses.length === 1 && stem(first.headword) === word ? decision : { label: r.label, parts: [] })),
+      h("p", { class: "lead" }, verdict(r.label), ". ", LEAD[r.label](decision.language)),
+      formOf(word, r),
+      ...[first, ...others].map((s) => senseSection(s, r.schools, s === first)),
+      rest.length > 0 && h("details", { class: "rest" }, h("summary", {}, `${rest.length} other ${rest.length > 1 ? "entries" : "entry"} of ${SCHOOL} for this spelling`),
+        h("div", { class: "rest-list" }, rest.map(schoolEntry))),
+      used.size > 0 && h("section", { class: "about" }, h("h2", {}, "About these sources"),
+        h("dl", {}, Object.entries(ABOUT).filter(([name]) => used.has(name)).map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, text))))),
+    ].filter(Boolean));
+  };
+  const load = async () => {
+    try {
+      for await (const r of facts(word)) {
+        if (location.hash !== here) return; // the page was left
+        draw(r);
+      }
+    } catch (e) {
+      main.replaceChildren(h("p", { class: "error" }, e.message, h("button", { onclick: load }, "Try again")));
+    }
+  };
+  load();
+  return () => {};
 }
 
 /** What the Etymological Dictionary says: shown if already asked, else a button that asks. */
@@ -375,7 +546,8 @@ function shares(labels) {
  *  up has made it contested. */
 function wordBox(onChange) {
   const body = h("div", { class: "tip-body" });
-  const box = h("div", { class: "tip", popover: "auto", role: "dialog", tabindex: "-1" }, body);
+  const more = h("a", { class: "tip-more", target: "_blank" }, "Full explanation in a new tab");
+  const box = h("div", { class: "tip", popover: "auto", role: "dialog", tabindex: "-1" }, body, more);
   let current;
 
   const place = (at) => {
@@ -403,20 +575,15 @@ function wordBox(onChange) {
       settle();
     };
     box.setAttribute("aria-label", word);
+    more.href = `#word/${encodeURIComponent(word)}`;
     if (!box.matches(":popover-open")) box.showPopover();
     body.scrollTop = 0;
-    fill(verdict(r.label, r.language), h("p", { class: "none" }, "Loading."));
+    fill(h("header", { class: "card-head" }, h("h2", { lang: "ta" }, word), verdict(r.label, r.language)), h("p", { class: "none" }, "Loading."));
     try {
-      const { senses } = await call(`origin/words/${encodeURIComponent(word)}`);
-      const schools = fromSanskrit(senses).map(([form, glosses]) => school(form, glosses));
-      fill((senses.length > 1 || schools.length > 0) && h("p", { class: "tip-verdict" }, verdict(r.label, r.language)) || "", ...(r.label === "contested" ? [] : schools.map((s) => s.line)), ...senses.map((s) => senseCard(s)),
-        ...schools.map((s) => s.box));
-      await Promise.all(schools.map((s) => s.load().then(settle)));
-      if (!schools.length || r.label === "contested") return;
-      const now = (await call("origin/words", { words: [word] }))[word];
-      if (now?.label !== "contested") return;
-      onChange();
-      if (current === mine) await open(word, now, new DOMRect(at.x + x - scrollX, at.y + y - scrollY, at.width, at.height));
+      for await (const found of facts(word)) {
+        fill(...wordCard(word, found));
+        if (found.label === "contested" && r.label !== "contested") onChange();
+      }
     } catch (e) {
       fill(h("p", { role: "alert" }, e.message));
     }
@@ -573,11 +740,30 @@ const PAGES = {
 };
 let onKey = () => {};
 
+/** The word of an address such as #word/ஆயுதம். */
+function wanted() {
+  if (!location.hash.startsWith("#word/")) return "";
+  try {
+    return decodeURIComponent(location.hash.slice(6)).normalize("NFC").match(/^[\u0b82-\u0bd7]{1,100}$/)?.[0] ?? "";
+  } catch {
+    return "";
+  }
+}
+
 const menu = document.getElementById("menu");
 const links = [...menu.querySelectorAll("a")];
 menu.addEventListener("click", (e) => { if (e.target.closest("a")) menu.hidePopover(); });
 
 function route() {
+  const word = wanted();
+  if (word) {
+    for (const a of links) a.removeAttribute("aria-current");
+    document.getElementById("here").textContent = "";
+    document.title = `${word} · வேர்ச்சொல் Verchol`;
+    onKey = wordPage(word);
+    scrollTo(0, 0);
+    return;
+  }
   const page = PAGES[location.hash] ? location.hash : FRONT;
   for (const a of links) {
     if (a.hash === page) a.setAttribute("aria-current", "page");

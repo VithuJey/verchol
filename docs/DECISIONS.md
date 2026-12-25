@@ -373,3 +373,19 @@ These are shares of words with a label, not of correct labels.
 **The usual meaning.** `data/usual/usual.jsonl` names, for 50 spellings, the Lexicon entry that people usually mean: ஒரு "one", not "sheep"; கூறி from கூறு "say", not a fish. Its label then decides alone, also for inflected forms. The other meanings stay in the word's box. The list says which meaning is usual, never where a word is from.
 
 **A line counts only when `confirmed` has a date. The owner confirmed all 50 on 2026-12-25**, and with them six roots as Tamil, now in `data/reviews/origin.jsonl`: `which:அ` ("that", in அவன், அவள்), `which:நாம்`, `which:தாம்`, `which:பத்து` ("ten"), `which:உள்` ("inside") and `part:pōtu` ("time", in இப்போது). The last column of the table counts both.
+
+## D-32 Who says what: the word box, and a page for each word (2026-12-25)
+
+The owner asked for a clearer box, with ஆயுதம் as the example: from Sanskrit for the main sources, Tamil for Pavanar's school, and a link to a fuller page in a new tab.
+
+- **The box** has one block for each side: the label, the derivation as a row of steps, the names of the sources. Other entries of the spelling follow in one line each. A word whose label depends on the meaning shows its meanings instead.
+- **The page** is `#word/ஆயுதம்`. It quotes every source in full, also the argument that the Tamil Etymological Dictionary prints after a derivation, and says what each source is. Only the boxes link to it, since the owner removed the page to look up a word.
+- The steps are only those that are printed. `chain()` in `page/sorkuvai.js` takes the last row of arrows that ends in the word. If none does, the text is quoted.
+
+**The example was wrong before.** ஆயுதம் was "Foreign", with "Pavanar's school: Tamil" on the strength of ஆய் → ஆயுதம், which is an acacia tree in that dictionary. For the weapon it says "see ஆய்தம்2", and there: "weapon, arms", ஆ → ஆய் → ஆய்தம், with an argument that Sanskrit *āyudha* is a changed form of it. So the reading of that dictionary (D-27, D-29) now does three more things:
+
+- It follows "see" where an entry prints nothing else.
+- It keeps the later meanings of an entry, and English that stands in one line with Tamil. A later meaning makes a loan contested if at least half of its words are in the Lexicon's first meaning. The meaning that matched is the one quoted.
+- "வெகு → வெகு-த்தல்" and "கருடன்1 → கருடன்2" lead from a word to itself, so they are no origin.
+
+Of the words with a kept answer, 406 are contested, 376 before. Among the new ones: ஆயுதம், ஒட்டகம், உதகம், கம்பளம், தேசம், ஆரம்பம், அதிகாரம், கருடன். The box no longer says that the school calls a word Tamil when it only does so for another meaning.

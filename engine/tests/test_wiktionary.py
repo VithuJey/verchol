@@ -150,6 +150,20 @@ def test_contested_through_a_reference_and_beside_a_dravidian_meaning(tmp_path):
     assert gem.label == Label.CONTESTED and [s.decision.label for s in gem.senses] == [Label.CONTESTED, Label.TAMIL]
 
 
+def test_a_later_meaning_and_a_reference_count_too(tmp_path):
+    """D-32. ஆயுதம் only says "see ஆய்தம்2", where "weapon, arms" is the second meaning."""
+    school = {"படம்": [("", "", "", "பட்டம்2")], "பட்டம்": [("kite", "x → பட்டம்"), ("leaf", "பட்டு → பட்டம்", "cloth for wear / sail")]}
+    e = contested(tmp_path, {"பட்டம்": [], **school})[0]
+    assert e.decide("படம்").label == Label.FOREIGN  # no பட்டம்2 there
+    d = EtymologicalDictionary(tmp_path / "see.jsonl")
+    d.keep("படம்", [Entry("படம்1", "", "", see="பட்டம்2")])
+    d.keep("பட்டம்", [Entry("பட்டம்2", "leaf", "பட்டு → பட்டம்", "cloth for wear / sail")])
+    r = OriginEngine(MtlLexicon([rec("படம்", "Cloth", "Sanskrit", "paṭa")]), DedrLexicon([]), None, (), Wiktionary([]),
+                     EtymologicalDictionary(tmp_path / "see.jsonl")).decide("படம்")
+    assert r.label == Label.CONTESTED
+    assert [(x.entry, x.says) for x in r.senses[0].also] == [("பட்டம்2", "cloth for wear: பட்டு → பட்டம்")]
+
+
 def test_an_answer_that_comes_later(tmp_path):
     e, r = contested(tmp_path, {})
     assert r.label == Label.FOREIGN

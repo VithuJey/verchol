@@ -19,6 +19,16 @@ def test_entries_are_read_and_asked_for_once(tmp_path):
     assert asked == ["அகம்"]
 
 
+def test_a_reference_is_followed_and_both_answers_are_kept(tmp_path):
+    see = {"status": "Success", "list2": [{"list": ["<b>குடி1</b><BR>x,<BR>பெ.(n.)<BR>அகம்1 பார்க்க;see agam<BR>"]}]}
+    asked = []
+    d = EtymologicalDictionary(tmp_path / "c.jsonl", lambda w: asked.append(w) or (ANSWER if w == "அகம்" else see))
+    assert d.look_up("குடி") == [Entry("அகம்1", "house, home", "அக → அகம்.")] == d.known("குடி") == dict(d.all())["குடி"]
+    d = EtymologicalDictionary(tmp_path / "d.jsonl", lambda w: see if w == "குடி" else {"status": "Limit Exceeded"})
+    assert d.look_up("குடி") == [Entry("குடி1", "", "", see="அகம்1")]  # still answers
+    assert asked == ["குடி", "அகம்"]
+
+
 def test_a_missing_word_is_kept_but_a_failure_is_not(tmp_path):
     d = EtymologicalDictionary(tmp_path / "c.jsonl", lambda w: {"status": "No Result Found"})
     assert d.look_up("அ") == [] == d.known("அ")

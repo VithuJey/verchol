@@ -10,13 +10,15 @@ from __future__ import annotations
 import html
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 SOURCE = "Pavanar's school"
-URL = "https://sorkuvai.tn.gov.in/api?q="
+SITE = "https://sorkuvai.tn.gov.in/"
+URL = SITE + "api?q="
 
 
 class Unavailable(Exception):
@@ -28,6 +30,28 @@ class Entry:
     headword: str
     meaning: str  # the English printed first
     origin: str  # the derivation in square brackets, as printed
+    more: str = ""  # its other meanings in English, with " / " between them
+    see: str = ""  # the entry it sends the reader to
+    why: str = ""  # what is printed after the derivation: the argument for it
+
+    @property
+    def later(self) -> list[str]:
+        return self.more.split(" / ") if self.more else []
+
+
+_TAMIL = "[\u0b80-\u0bff]"
+_LANGUAGE = r"(?:Skt|Pkt|Pali|Pāli|Ar|Arab|Pers?|U|H|Hind|E|ME|Port|Fr|Dut|Mhr|Mar|Ma|Ka|Te|Tu|L|Gk?|M|K|T)\."
+_SEE = re.compile(rf"(?:^|[;:.,)])\s*(?:\d+\.\s*)?({_TAMIL}+)\s*(\d*)(?:-{_TAMIL}+)?\s*பார்க்க")
+
+
+def _english(line: str) -> str:
+    """The English of a line. "வேலமரம்; tree (சா.அக)" can stand in one, with the source in Tamil."""
+    line = re.sub(rf"\([^()]*{_TAMIL}[^()]*\)", " ", line)
+    line = re.sub(rf"^.*{_TAMIL}", "", line).replace("{}", "")
+    line = re.sub(r"\s+", " ", re.sub(r"^[\s\d;:.,)\]'’”]+", "", line)).rstrip(".,;: ")
+    if re.match(_LANGUAGE, line) or re.search(r"(?i:(?:^|;)\s*see)\b", line):
+        return ""
+    return line if re.search("[a-z]{3}", re.sub(r"\([^()]*\)", "", line)) else ""  # not "(aux.)" alone
 
 
 def parse(answer: dict) -> list[Entry]:
@@ -39,17 +63,35 @@ def parse(answer: dict) -> list[Entry]:
             lines = [x for x in lines if x]
             if not lines:
                 continue
-            english = [x.rstrip(".,; ") for x in lines[2:] if not re.search("[\u0b80-\u0bff]", x)
-                       and re.search("[a-z]{3}", x)]
+            body = lines[2:]
+            before = body[:next((i for i, x in enumerate(body) if x.startswith("[")), None)]
+            english = list(dict.fromkeys(filter(None, map(_english, before)))) or [
+                x.rstrip(".,; ") for x in body if not re.search(_TAMIL, x) and _english(x)][:1]
             whole = " ".join(lines[1:]).replace(");", ")")  # the site adds the semicolon
             # a derivation has an arrow, an equals sign or a plus, or names a language; other brackets are citations
-            origins = [b.strip() for b in re.findall(r"\[(.+?)(?:\]|$)", whole)
-                       if re.search(r"→|=|\+|–| - |Skt|வ\.|E\.|<|>", b)]
+            found = [m for m in re.finditer(r"\[(.+?)(?:\]|$)", whole)
+                     if re.search(r"→|=|\+|–| - |Skt|வ\.|E\.|<|>", m[1])]
+            origins = [m[1].strip() for m in found]
             origins = [re.sub(r"[-;,\s]+$", "", re.sub(r"\s+", " ", re.sub("-→", "→", x.replace("{}", "")))).strip()
                        for x in origins]  # {} stands where the site lost some letters
+            why = re.sub(r"\s+", " ", re.sub(r"^[\s.,;\]]+", "", whole[found[-1].end():])).strip() if found else ""
+            see = None if found else next(filter(None, map(_SEE.search, before)), None)
             head = re.match("[\u0b80-\u0bff]+[0-9௦]*", lines[0])
             out.append(Entry((head[0] if head else lines[0]).replace("௦", "0"), english[0] if english else "",
-                             " / ".join(dict.fromkeys(origins))))
+                             " / ".join(dict.fromkeys(origins)), " / ".join(english[1:]), see[1] + see[2] if see else "",
+                             why if re.search(rf"{_TAMIL}.{{24}}", why) and not re.match(rf"{_TAMIL}+\d*\s*பார்க்க", why) else ""))
+    return list(dict.fromkeys(out))
+
+
+def follow(entries: list[Entry], known: Callable[[str], list[Entry] | None]) -> list[Entry]:
+    """With "see ஆய்தம்2" replaced by that entry, where nothing else is printed (DECISIONS.md D-32)."""
+    out = []
+    for e in entries:
+        found = []
+        if e.see and not e.meaning:
+            word = e.see.rstrip("0123456789")
+            found = [x for x in known(word) or () if x.headword == e.see or e.see == word == x.headword.rstrip("0123456789")]
+        out += found or [e]
     return list(dict.fromkeys(out))
 
 
@@ -61,6 +103,8 @@ def view(origin: str) -> str:
     """What a printed derivation says: "loan" into Tamil, "lent" from Tamil, "tamil", or "" if it can't be told.
     "குரு + நாடி" alone only names the parts of a word, not where they come from."""
     text = re.sub(_CITED, " ", re.sub(r"\([^()]*\)", " ", origin))
+    if re.match(rf"\s*({_TAMIL}+)\d*\s*→\s*\1(?:-\S*|\d*)[\s.]*$", text):  # "வெகு → வெகு-த்தல்", "கருடன்1 → கருடன்2": the same word
+        return ""
     if re.search(rf"^\s*{_OTHER}|→\s*த\.", text):
         return "loan"
     if re.search(rf"→\s*{_OTHER}", text):
@@ -77,9 +121,20 @@ def start(origin: str) -> str:
     return found[0] if found else ""
 
 
+def page(word: str) -> str:
+    """Its page on the dictionary's own site."""
+    return f"{SITE}?q={quote(word.rstrip('0123456789'))}&l=en"
+
+
 def _fetch(word: str) -> dict:
     with urlopen(Request(URL + quote(word), headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r:
         return json.load(r)
+
+
+def record(word: str, entries: list[Entry]) -> str:
+    """The line that is kept, without the empty extras."""
+    return json.dumps({"word": word, "entries": [
+        {k: v for k, v in vars(e).items() if v or k in ("headword", "meaning", "origin")} for e in entries]}, ensure_ascii=False) + "\n"
 
 
 class EtymologicalDictionary:
@@ -93,12 +148,21 @@ class EtymologicalDictionary:
                     self._known[r["word"]] = [Entry(**e) for e in r["entries"]]
 
     def all(self) -> list[tuple[str, list[Entry]]]:
-        return sorted(self._known.items())
+        return [(word, follow(entries, self._known.get)) for word, entries in sorted(self._known.items())]
 
     def known(self, word: str) -> list[Entry] | None:
-        return self._known.get(word)
+        return follow(self._known[word], self._known.get) if word in self._known else None
 
     def look_up(self, word: str) -> list[Entry]:
+        """Its entries, and those they send the reader to."""
+        def target(other: str) -> list[Entry] | None:
+            try:
+                return self._ask(other)
+            except Unavailable:  # the word's own entries are here, so show those
+                return None
+        return follow(self._ask(word), target)
+
+    def _ask(self, word: str) -> list[Entry]:
         if word in self._known:
             return self._known[word]
         try:
@@ -116,5 +180,5 @@ class EtymologicalDictionary:
         self._known[word] = entries
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"word": word, "entries": [vars(e) for e in entries]}, ensure_ascii=False) + "\n")
+            f.write(record(word, entries))
         return entries

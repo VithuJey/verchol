@@ -1,7 +1,7 @@
 // On the website there is no engine: app.js asks this file, which reads the results that
 // scripts/build_site.py wrote and keeps decisions through netlify/functions/reviews.mjs.
 
-import { contest, parse, stem } from "./sorkuvai.js";
+import { contest, follow, parse, stem } from "./sorkuvai.js";
 import { reader } from "./words.js";
 
 const PASSPHRASE = "verchol-passphrase";
@@ -88,14 +88,17 @@ async function stored(word) {
 
 /** The Tamil Etymological Dictionary: what the repository keeps, else its own site, which allows this. */
 async function etymology(word) {
+  if (asked.has(word)) return asked.get(word);
   const kept = await find("etymology", word);
   if (kept) return kept;
+  asked.set(word, await follow(await ask(word), async (other) => (await find("etymology", other)) ?? ask(other)));
+  if ((await lookUp(word)).label === "contested") contested.add(word);
+  return asked.get(word);
+}
+
+async function ask(word) {
   const answer = await once(`https://sorkuvai.tn.gov.in/api?q=${encodeURIComponent(word)}`).catch(() => ({}));
-  if (["Success", "No Result Found", "Invalid Input"].includes(answer.status)) {
-    asked.set(word, parse(answer));
-    if ((await lookUp(word)).label === "contested") contested.add(word);
-    return asked.get(word);
-  }
+  if (["Success", "No Result Found", "Invalid Input"].includes(answer.status)) return parse(answer);
   files.delete(`https://sorkuvai.tn.gov.in/api?q=${encodeURIComponent(word)}`);
   throw new Error(answer.status === "Limit Exceeded"
     ? "The dictionary site's daily limit is used up. Try again tomorrow."

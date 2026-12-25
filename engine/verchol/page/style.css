@@ -72,6 +72,12 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 .sides { display: grid; gap: 0.7rem; margin-top: 0.6rem; }
 .sides > div { padding-left: 0.8rem; border-left: 3px solid var(--foreign); }
 .sides > div + div { border-left-color: var(--tamil); }
+/* Who says what about a word: a side has the colour of its label. */
+.side { padding: 0.1rem 0 0.1rem 0.9rem; border-left: 3px solid var(--c, var(--line)); }
+.side h3 { font-size: 1rem; font-weight: 400; }
+.path { display: flex; flex-wrap: wrap; gap: 0 0.45em; font: 1.3rem/1.5 var(--text); overflow-wrap: anywhere; }
+.path .step { color: var(--c, var(--soft)); font-family: "Anek Tamil", sans-serif; }
+.who { color: var(--soft); font-size: 0.9rem; line-height: 1.45; }
 .by_meaning { --c: var(--by-meaning); }
 .mark.by_meaning { border-bottom-width: 0.075em; }
 
@@ -151,16 +157,46 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
 .types .mark { color: var(--ink); }
 .types .mark.tamil { border-bottom-color: transparent; }
 
-.tip { position: absolute; inset: auto; margin: 0; padding: 0; width: min(23rem, calc(100vw - 1.5rem)); overflow: hidden; }
+.tip { position: absolute; inset: auto; margin: 0; padding: 0; width: min(25rem, calc(100vw - 1.5rem)); overflow: hidden; }
 .tip:focus { outline: none; }
-.tip-body { max-height: min(22rem, 45vh); padding: 0.8rem 1rem; overflow-y: auto; }
-.tip-verdict { margin-bottom: 0.75rem; }
-.tip-verdict:has(+ .tip-verdict:not([hidden])) { margin-bottom: 0.1rem; }
-.school-link { padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 0.2em; }
-.school { margin-top: 1rem; padding-top: 0.8rem; border-top: 3px double var(--line); }
-.school h2 { font-size: 1.05rem; font-weight: 650; }
-.school .plain { margin-top: 0.8rem; font-size: 0.9rem; }
-.tip .sense + .sense { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.tip-body { max-height: min(25rem, 52vh); padding: 0.9rem 1.1rem 1rem; overflow-y: auto; }
+.tip-more { display: block; padding: 0.6rem 1.1rem; background: var(--shade); font-weight: 550; text-decoration-color: var(--soft); }
+.tip-more:focus-visible { outline-offset: -3px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; }
+.card-head h2 { font: 1.55rem/1.45 var(--text); }
+.tip .sides { gap: 0.9rem; margin-top: 0.8rem; }
+.brief { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.school-line { margin-top: 0.8rem; color: var(--soft); max-width: 65ch; }
+.rows-title { margin-top: 1rem; font-size: 1rem; font-weight: 650; }
+.rows li { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; padding: 0.35rem 0; }
+.rows li + li { border-top: 1px solid var(--line); }
+.row-form { font-family: var(--text); }
+.row-gloss { grid-row: 2; grid-column: 1 / -1; color: var(--soft); font: 0.95rem/1.4 var(--text); }
+
+/* A word on a page of its own. */
+.word { max-width: 66rem; margin-inline: auto; padding: clamp(1.5rem, 6vh, 4rem) 3rem 4rem; }
+.word h1 { font-size: clamp(2.6rem, 7vw, 4.5rem); font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
+.word .lead + .none { margin-top: 0.3rem; }
+.meaning { margin-top: 3rem; }
+.meaning > h2 { font: 1.35rem/1.5 var(--text); }
+.meaning-gloss { margin-left: 0.4em; }
+.word .sides { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 2rem 2.5rem; margin-top: 1rem; align-items: start; }
+.word .side { padding-left: 1.2rem; }
+.word .side .path { margin-top: 0.2rem; font-size: 1.7rem; }
+.statements li { margin-top: 1.1rem; }
+.statements h4 { margin: 0; font-size: 1rem; font-weight: 550; }
+.word summary { cursor: pointer; }
+.statements details { margin-top: 0.5rem; }
+.statements details .quote { margin-top: 0.3rem; line-height: 1.8; }
+.rest { margin-top: 3rem; }
+.rest-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1.5rem 2.5rem; margin-top: 1rem; }
+.rest-list .sense + .sense { margin-top: 0; }
+.about { margin-top: 3.5rem; padding: 1.5rem 1.75rem; border-radius: 6px; background: var(--shade); }
+.about h2 { font-size: 1.05rem; font-weight: 650; }
+.about dl { margin: 0; }
+.about dl > div { margin-top: 0.9rem; }
+.about dt { font-weight: 550; }
+.about dd { margin: 0; max-width: 75ch; color: var(--soft); }
 
 @media (max-width: 52rem) {
   .review { display: block; height: auto; }
@@ -173,6 +209,9 @@ kbd { font: inherit; opacity: 0.65; margin-left: 0.35em; }
   .notes { grid-template-columns: 1fr 1fr; grid-auto-flow: row; gap: 0.5rem; }
   .notes label:first-child { grid-column: 1 / -1; }
   .pad { padding: 1.75rem 1.25rem 1.25rem; }
+  .word { padding: 1.25rem 1.25rem 2.5rem; }
+  .meaning { margin-top: 2rem; }
+  .about { margin-inline: -1.25rem; border-radius: 0; padding-inline: 1.25rem; }
   .sheet-title { font-size: 2rem; }
   kbd { display: none; }
 }

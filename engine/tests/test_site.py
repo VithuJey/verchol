@@ -10,7 +10,7 @@ from verchol.dedr import DedrLexicon
 from verchol.endings import strip
 from verchol.mtl import MtlLexicon
 from verchol.origin import OriginEngine
-from verchol.sorkuvai import Entry, EtymologicalDictionary, parse, view
+from verchol.sorkuvai import Entry, EtymologicalDictionary, follow, parse, view
 from verchol.translit import translit
 from verchol.wiktionary import Wiktionary
 
@@ -59,7 +59,7 @@ def in_node(code, given, module=ROOT / "netlify" / "words.js"):
     source = f"""import {{ readFileSync }} from "node:fs";
         import * as words from {json.dumps(module.as_uri())};
         const given = JSON.parse(readFileSync(0, "utf8"));
-        process.stdout.write(JSON.stringify(({code})(words, given)));"""
+        process.stdout.write(JSON.stringify(await ({code})(words, given)));"""
     done = subprocess.run([node, "--input-type=module", "-e", source], input=json.dumps(given), capture_output=True,
                           text=True, encoding="utf-8", check=True)
     return json.loads(done.stdout)
@@ -130,13 +130,24 @@ def test_the_browser_reads_the_etymological_dictionary_the_same():
     text = "<b>{}</b><sup>1</sup><BR>x,<BR>பெ.(n.)<BR>cloud, sky. <BR>&nbsp;<q>q</q>(அ);<BR>[{}]<BR>"
     origins = {"Skt. {} → த. தியானம்.": "loan", "த. தளம் → வ. தல.": "lent", "அதிகாரி → Skt. adhikärin.": "lent",
                "முகு → முகம் (வே.க).": "tamil", "தூர் → தூரி → தூரிகை (வ.மொ.வ.).": "tamil", "நுனி -→ நுதி → துதி (த.வ.65)--;": "tamil",
-               "சில் → சின்ன Skt. chinnam": "", "see = p. 4": ""}
-    answer = {"list2": [{"list": [text.format("மேகம்", o) for o in origins] + [text.format("அகம்1௦akam,", "")] * 2}]}
+               "சில் → சின்ன Skt. chinnam": "", "வெகு → வெகு-த்தல்": "", "கருடன்1 → கருடன்2.": "", "see = p. 4": ""}
+    head = "<b>ஆயுதம்</b><sup>1</sup>āyudam,<BR>பெ. (n.)<BR><BR>"
+    extra = [head + "ஆய்தம்2 பார்க்க;see āydam2<BR><BR>",
+             head + "வேலமரம்;<BR>tree-Acacia. <Italics>(சா.அக);</Italics>.<BR><BR>2. படை <Italics>(பி.);</Italics> weapon, arms<BR><BR>ம. ஆயுதம்; Skt. ayudha.<BR>"
+             "[ஆய் → ஆயுதம்.]<BR><BR>ஆய்தல் = நுணுகுதல், சிறுத்தல், கூர்மையாதல்.<BR>", head + "(aux.)<BR>[அ → ஆ]<BR>அமிழ்து பார்க்க;see amildu, and more.<BR>"]
+    answer = {"list2": [{"list": extra + [text.format("மேகம்", o) for o in origins] + [text.format("அகம்1௦akam,", "")] * 2}]}
     here = [vars(e) for e in parse(answer)]
     page = ROOT / "engine" / "verchol" / "page" / "sorkuvai.js"
     there = in_node("(m, a) => m.parse(a).map((e) => [e, m.view(e.origin)])", answer, page)
     assert [e for e, _ in there] == here
-    assert here[0] == {"headword": "மேகம்1", "meaning": "cloud, sky", "origin": "Skt. → த. தியானம்."}
+    none = {"more": "", "see": "", "why": ""}
+    assert here[:3] == [
+        {"headword": "ஆயுதம்1", "meaning": "", "origin": "", **none, "see": "ஆய்தம்2"},
+        {"headword": "ஆயுதம்1", "meaning": "tree-Acacia", "origin": "ஆய் → ஆயுதம்.", "more": "weapon, arms", "see": "",
+         "why": "ஆய்தல் = நுணுகுதல், சிறுத்தல், கூர்மையாதல்."},
+        {"headword": "ஆயுதம்1", "meaning": "", "origin": "அ → ஆ", **none}]
+    here, there = here[3:], there[3:]
+    assert here[0] == {"headword": "மேகம்1", "meaning": "cloud, sky", "origin": "Skt. → த. தியானம்.", **none}
     assert here[-1]["headword"] == "அகம்10" and len(here) == len(origins) + 1
     assert [v for _, v in there][:-1] == list(origins.values())
     assert [v for _, v in there] == [view(e["origin"]) for e in here]
@@ -147,6 +158,26 @@ def test_a_word_the_etymological_dictionary_lacks():
     page = ROOT / "engine" / "verchol" / "page" / "sorkuvai.js"
     answer = {"status": "No Result Found", "list2": ""}
     assert in_node("(m, a) => m.parse(a)", answer, page) == parse(answer) == []
+
+
+def test_an_entry_that_sends_the_reader_to_another():
+    """D-32, as follow() in sorkuvai.py."""
+    page = ROOT / "engine" / "verchol" / "page" / "sorkuvai.js"
+    see, other = [Entry("ஆயுதம்1", "", "", see="ஆய்தம்2"), Entry("ஆயுதம்2", "tree", "")], [
+        Entry("ஆய்தம்1", "letter", "x"), Entry("ஆய்தம்2", "knife", "ஆ → ஆய் → ஆய்தம்.", "weapon, arms")]
+    want = [other[1], see[1]]
+    assert follow(see, {"ஆய்தம்": other}.get) == want and follow(see, {}.get) == see
+    got = in_node("async (m, g) => [await m.follow(g.see, async () => g.other), await m.follow(g.see, async () => { throw Error() })]",
+                  {"see": [vars(e) for e in see], "other": [vars(e) for e in other]}, page)
+    assert got == [[vars(e) for e in want], [vars(e) for e in see]]
+
+
+def test_the_steps_of_a_derivation():
+    page = ROOT / "engine" / "verchol" / "page" / "sorkuvai.js"
+    cases = [["ஆ → ஆய் → ஆய்தம்.", "ஆய்தம்"], ["புல் → புள். பொத்து → பொத்தகம் = சுவடி. (வே.க.3) பொத்தகம் → புத்தகம்", "புத்தகம்"],
+             ["Skt. stuti → த. துதி", "துதி"], ["அகம்+காரம்=அகங்காரம்→அகம்.", "அகங்காரம்"], ["ஆடு + அம்", "ஆடம்"]]
+    assert in_node("(m, c) => c.map((x) => m.chain(...x))", cases, page) == [
+        ["ஆ", "ஆய்", "ஆய்தம்"], ["பொத்தகம்", "புத்தகம்"], ["Skt. stuti", "துதி"], [], []]
 
 
 def test_a_live_answer_can_make_a_loan_contested():
