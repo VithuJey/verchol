@@ -7,7 +7,7 @@ Marks foreign and hybrid words on a Tamil page. Point at a marked word to see it
 | Red | Foreign |
 | Red, double | Hybrid: a foreign and a Tamil part |
 | Red, dotted | Foreign or hybrid: only the Lexicon's asterisk says so |
-| Black, wavy | Contested: a loan for the Lexicon, Tamil for Pavanar's school. Point at it to see each |
+| Black, wavy | Contested: a loan for the Lexicon, Tamil for Sorkuvai, the Tamil Etymological Dictionary. Point at it to see each |
 | Amber, dashed | Depends on the meaning: Tamil in one, foreign in another. Point at it to see each |
 | Blue | From another Dravidian language |
 

@@ -117,7 +117,7 @@ def test_a_loan_is_contested_if_pavanars_school_has_it_from_tamil(tmp_path):
     assert (r.label, s.decision.label, s.decision.language) == (Label.CONTESTED, Label.CONTESTED, "Sanskrit")
     assert [x.source for x in s.decision.evidence] == ["Madras Tamil Lexicon", "Wiktionary"]
     assert [(x.source, x.says) for x in s.also] == [
-        ("Pavanar's school", "cloth for wear: பட்டம் → படம்"), ("Wiktionary", "picture: From படை.")]
+        ("Sorkuvai", "cloth for wear: பட்டம் → படம்"), ("Wiktionary", "picture: From படை.")]
     assert [x.says for x in s.other] == ["cloth or picture: Unknown."]
     assert e.decide_entry(s.id).label == Label.FOREIGN  # what compounds rest on
     assert contested(tmp_path, school)[1].label == Label.CONTESTED  # the school is enough

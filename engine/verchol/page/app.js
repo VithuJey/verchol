@@ -142,7 +142,7 @@ function fromSanskrit(senses) {
 
 // ---------- one word: the box in the notepad, and the page with the full explanation (D-32) ----------
 
-const SCHOOL = "Pavanar's school";
+const SCHOOL = "Sorkuvai"; // SOURCE in sorkuvai.py
 /** A meaning without the "See" at its end, whose target is not kept. */
 const said = (gloss) => gloss?.replace(/[.;,\s]*\bSee$/, "") || "No meaning given";
 const LOAN = /(?:borrowed|derived|inherited|from)[^.]*(?:Sanskrit|Pali|Prakrit)|: (?:Sanskrit|Pali|Prakrit) /i;
@@ -364,7 +364,7 @@ function etymology(word, entries) {
     box.append(button);
   }
   return h("section", {},
-    h("h2", {}, "Tamil Etymological Dictionary, Pavanar's school"),
+    h("h2", {}, "Sorkuvai, the Tamil Etymological Dictionary"),
     h("p", { class: "none caution" }, "It derives many loanwords from Tamil roots too, so a loan that it calls Tamil is marked as contested."),
     box);
 }

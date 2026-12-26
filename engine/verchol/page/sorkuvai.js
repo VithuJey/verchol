@@ -102,7 +102,7 @@ export function contest(sense, entries, label) {
   const found = same.filter((e) => start(e.origin) === stem(sense.headword) || !["foreign", "hybrid", "foreign_or_hybrid"].includes(label(start(e.origin))));
   const [loan, other] = [true, false].map((x) => also.filter((e) => /(?:borrowed|derived|inherited|from)[^.]*(?:Sanskrit|Pali|Prakrit)/i.test(e.says) === x));
   return found.length ? { ...sense, decision: { ...decision, label: "contested", evidence: [...decision.evidence, ...loan] }, other, also: found.map((e) => (
-    { source: "Pavanar's school", entry: e.headword, says: `${means(e, gloss)}: ${e.origin}`, url: page(e.headword) })) } : null;
+    { source: "Sorkuvai", entry: e.headword, says: `${means(e, gloss)}: ${e.origin}`, url: page(e.headword) })) } : null;
 }
 
 /** Whether two meanings have a word in common. */

@@ -402,3 +402,7 @@ The owner saw உருவாகிறது "divided as uruva + thal, which is 
 On 2.7 million words of running text: Tamil 63.9 → 64.1 percent, unclear 16.9 → 16.8, hybrid 0.85 → 0.77, the others unchanged. Known to be still wrong: உருமேனியா (Romania) is read as உருமேனி, now Tamil and before a hybrid, and உருவாக்கிட is not recognised.
 
 **Kept for a day.** What sorkuvai.tn.gov.in answers is kept in the reader's browser for 24 hours, at most 500 words. A loan that comes up again is not asked for again, also after a reload or in the new tab of the full explanation. Failures and "Limit Exceeded" are not kept. It is `localStorage` and not `sessionStorage` because the latter is not shared with a new tab. The local engine already kept its answers in `data/sorkuvai/`.
+
+## D-34 "Sorkuvai" in place of "Pavanar's school" (2026-12-26)
+
+The owner asked for a proper name, such as "Sorkuvai.tn". The page and the engine's answers now call this source **Sorkuvai**, after the site it is read from, as the other sources go by their names. Not "Sorkuvai.tn", since that reads as a web address and the real one is sorkuvai.tn.gov.in. That it follows Devaneya Pavanar stays in the description of the source on the word page. Earlier decisions keep the old wording.

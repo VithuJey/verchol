@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-SOURCE = "Pavanar's school"
+SOURCE = "Sorkuvai"  # its name on the page, chosen by the owner (D-34)
 SITE = "https://sorkuvai.tn.gov.in/"
 URL = SITE + "api?q="
 
