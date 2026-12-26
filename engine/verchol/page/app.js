@@ -92,10 +92,13 @@ function sources(evidence) {
     h("span", { class: "quote" }, e.says))));
 }
 
+/** The label of a contested word but for Sorkuvai: hybrid, if a part of it is Tamil anyway (D-35). */
+const before = ({ parts }) => (parts.some((p) => ["tamil", "other_dravidian"].includes(p.label)) ? "hybrid" : "foreign");
+
 /** The two sides of a contested word, each with its sources (D-29). */
-function sides({ evidence, language }, also) {
+function sides({ evidence, language, parts }, also) {
   return h("div", { class: "sides" },
-    h("div", {}, verdict("foreign", language), sources(evidence)),
+    h("div", {}, verdict(before({ parts }), language), sources(evidence)),
     h("div", {}, verdict("tamil"), sources(also)));
 }
 
@@ -126,15 +129,17 @@ function schoolEntry({ headword, meaning, origin, see }) {
     h("p", { class: origin ? "quote" : "none" }, origin || "No origin given"));
 }
 
-/** The Sanskrit words behind a word, with their meanings: of a hybrid only the parts from Sanskrit. */
+/** The words from Sanskrit behind a word, with their meanings: of a hybrid the whole and its parts from Sanskrit. */
 function fromSanskrit(senses) {
   const found = new Map();
   for (const { headword, gloss, decision } of senses) {
     if (!["foreign", "hybrid", "foreign_or_hybrid", "contested"].includes(decision.label) || !decision.language.includes("Sanskrit")) continue;
-    const parts = decision.label === "hybrid" ? decision.parts.filter((p) => p.language.includes("Sanskrit") && /^[\u0b82-\u0bd7]/.test(p.form)) : [];
-    for (const form of parts.length ? parts.map((p) => p.form) : [headword]) {
-      const word = stem(form);
-      if (word) found.set(word, [...(found.get(word) ?? []), ...(parts.length ? [] : [gloss])]);
+    const whole = stem(headword);
+    if (whole) found.set(whole, [...(found.get(whole) ?? []), gloss]);
+    if (before(decision) !== "hybrid") continue;
+    for (const { form, language } of decision.parts) {
+      const word = language.includes("Sanskrit") && stem(form);
+      if (word && !found.has(word)) found.set(word, []);
     }
   }
   return [...found];
@@ -145,6 +150,16 @@ function fromSanskrit(senses) {
 const SCHOOL = "Sorkuvai"; // SOURCE in sorkuvai.py
 /** A meaning without the "See" at its end, whose target is not kept. */
 const said = (gloss) => gloss?.replace(/[.;,\s]*\bSee$/, "") || "No meaning given";
+/** The meaning to show first, and the others that the entry prints. */
+function meanings({ gloss, more = "", usual }) {
+  const all = [said(gloss), ...more.split("; ").map((x) => x.replace(/^\d+\.\s*/, "").replace(/[.;,\s]*\b(?:See|q\.v\.?)$/, "").trim()).filter(Boolean)];
+  const first = all.includes(usual) ? usual : all[0];
+  return [first, all.filter((x) => x !== first)];
+}
+const alsoMeans = (sense, most = Infinity) => {
+  const rest = meanings(sense)[1];
+  return rest.length > 0 && h("p", { class: "none" }, `Also: ${rest.slice(0, most).join("; ")}${rest.length > most ? "; …" : ""}`);
+};
 const LOAN = /(?:borrowed|derived|inherited|from)[^.]*(?:Sanskrit|Pali|Prakrit)|: (?:Sanskrit|Pali|Prakrit) /i;
 const out = { target: "_blank", rel: "noreferrer" };
 
@@ -173,7 +188,8 @@ function sidesOf({ headword, decision, also = [], other = [] }) {
   if (label === "contested") {
     const loan = other.filter((e) => LOAN.test(e.says));
     const none = other.filter((e) => !loan.includes(e));
-    return [{ label: "foreign", language, claims: claims([...evidence, ...loan]) }, { label: "tamil", claims: claims(also) },
+    const label = before(decision);
+    return [{ label, language, claims: claims([...evidence, ...loan]), parts: label === "hybrid" ? decision : undefined }, { label: "tamil", claims: claims(also) },
       ...(none.length ? [{ claims: claims(none) }] : [])];
   }
   const agrees = (e) => ["foreign", "hybrid", "foreign_or_hybrid"].includes(label) && LOAN.test(e.says);
@@ -237,8 +253,9 @@ function mainSense({ senses, label }) {
 const formOf = (word, { note, senses }) => note === "ending removed" && bare(spoken(senses[0].headword)) !== word
   && h("p", { class: "none" }, h("span", { lang: "ta" }, word), " is a form of ", h("span", { lang: "ta" }, bare(spoken(senses[0].headword))), ".");
 
-function meaningRow({ headword, gloss, decision }) {
-  return h("li", {}, h("span", { class: "row-form", lang: "ta" }, spoken(headword)), h("span", { class: "row-gloss" }, said(gloss)), verdict(decision.label, decision.language));
+function meaningRow(sense) {
+  const { headword, decision } = sense;
+  return h("li", {}, h("span", { class: "row-form", lang: "ta" }, spoken(headword)), h("span", { class: "row-gloss" }, meanings(sense)[0]), verdict(decision.label, decision.language));
 }
 
 /** The box: one screen, who says what. */
@@ -247,11 +264,12 @@ function wordCard(word, r) {
   const split = r.label === "by_meaning";
   const rows = split ? r.senses : others;
   const shown = rows.slice(0, split ? 6 : 3);
-  const lines = main.decision.label === "contested" || split ? [] : r.schools;
+  const lines = main.decision.label === "contested" || split ? [] : r.schools.filter((s, i) => i > 0 || r.schools.length < 2 || s.entries?.length !== 0);
   return [
     h("header", { class: "card-head" }, h("h2", { lang: "ta" }, bare(split ? word : spoken(main.headword))), verdict(r.label)),
     formOf(word, r) || "",
-    split ? h("p", { class: "quote" }, "The same spelling is more than one word:") : main.gloss && h("p", { class: "quote" }, said(main.gloss)),
+    split ? h("p", { class: "quote" }, "The same spelling is more than one word:") : main.gloss && h("p", { class: "quote" }, meanings(main)[0]),
+    !split && alsoMeans(main, 4),
     !split && h("div", { class: "sides" }, sidesOf(main).map((s) => sideCard(s, main.headword))),
     ...lines.map((s) => schoolLine(s.form, s.glosses, s.entries)),
     !split && rows.length > 0 && h("h3", { class: "rows-title" }, "Also listed"),
@@ -274,7 +292,7 @@ const LEAD = {
   foreign: (l) => `A loan${l ? ` from ${l}` : ""}.`,
   hybrid: (l) => `Built from Tamil and a loan${l ? ` from ${l}` : ""}.`,
   foreign_or_hybrid: () => "A loan, fully or partly.",
-  contested: (l) => `The sources disagree: some have it from ${l || "another language"}, others from Tamil.`,
+  contested: (l, d) => before(d) === "hybrid" ? `The sources disagree: some have a part of it from ${l || "another language"}, others the whole from Tamil.` : `The sources disagree: some have it from ${l || "another language"}, others from Tamil.`,
   by_meaning: () => "The same spelling is more than one word, and they have different origins.",
   unclear: () => "No source settles where it comes from.",
 };
@@ -289,15 +307,18 @@ function statement(c, headword, entries, open) {
       h("p", { class: "quote" }, `“${c.meaning}”`),
       c.steps.join(" → ") !== c.origin.replace(/\.$/, "") && h("p", { class: "quote", lang: "ta" }, c.origin),
       e?.why && h("details", { open }, h("summary", {}, "Its argument"), h("p", { class: "quote", lang: "ta" }, e.why)),
-    ] : h("p", { class: "quote" }, c.says));
+    ] : [h("p", { class: "quote" }, c.says),
+      c.says.endsWith(" + …") && h("p", { class: "none" }, "The Lexicon leaves out what stands after the +. Verchol takes it from the hyphen in the Lexicon's spelling.")]);
 }
 
 function senseSection(sense, schools, open) {
   const { headword, gloss, decision } = sense;
+  const [first] = meanings(sense);
   const own = schools.filter((s) => decision.parts.some((p) => stem(p.form) === s.form) || stem(headword) === s.form);
   const entries = own.flatMap((s) => (Array.isArray(s.entries) ? s.entries : []));
   return h("section", { class: "meaning" },
-    h("h2", {}, h("span", { lang: "ta" }, spoken(headword)), " ", h("span", { class: "meaning-gloss" }, said(gloss))),
+    h("h2", {}, h("span", { lang: "ta" }, spoken(headword)), " ", h("span", { class: "meaning-gloss" }, first)),
+    alsoMeans(sense),
     h("div", { class: "sides" }, sidesOf(sense).map((side) => {
       const steps = side.claims.find((c) => c.steps.length)?.steps;
       return h("section", { class: `side ${side.label ?? ""}` },
@@ -306,7 +327,7 @@ function senseSection(sense, schools, open) {
         side.claims.length ? h("ul", { class: "statements" }, side.claims.map((c) => statement(c, headword, entries, open))) : h("p", { class: "none" }, "No source gives its origin."));
     })),
     decision.check && h("p", { class: "check" }, `${decision.check}.`),
-    decision.label !== "contested" && own.map((s) => schoolLine(s.form, decision.parts.length || !gloss ? [] : [gloss], s.entries)));
+    decision.label !== "contested" && own.map((s) => schoolLine(s.form, s.form !== stem(headword) || !gloss ? [] : [gloss], s.entries)));
 }
 
 /** A word on a page of its own, to read and to link to. */
@@ -323,7 +344,7 @@ function wordPage(word) {
     const rest = r.schools.flatMap((s) => (Array.isArray(s.entries) ? s.entries : [])).filter((e) => !quoted.has(`${e.headword}: ${e.origin}`));
     main.replaceChildren(...[
       h("h1", { lang: "ta" }, marked(word, r.label === "hybrid" && r.senses.length === 1 && stem(first.headword) === word ? decision : { label: r.label, parts: [] })),
-      h("p", { class: "lead" }, verdict(r.label), ". ", LEAD[r.label](decision.language)),
+      h("p", { class: "lead" }, verdict(r.label), ". ", LEAD[r.label](decision.language, decision)),
       formOf(word, r),
       ...[first, ...others].map((s) => senseSection(s, r.schools, s === first)),
       rest.length > 0 && h("details", { class: "rest" }, h("summary", {}, `${rest.length} other ${rest.length > 1 ? "entries" : "entry"} of ${SCHOOL} for this spelling`),

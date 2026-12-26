@@ -49,6 +49,7 @@ def decision(d: Decision) -> dict[str, Any]:
 
 def sense(s: Sense) -> dict[str, Any]:
     return {"id": s.id, "headword": s.headword, "gloss": s.gloss, "decision": decision(s.decision),
+            **({"more": s.more} if s.more else {}), **({"usual": s.usual} if s.usual else {}),
             **({"also": [asdict(e) for e in s.also]} if s.also else {}),
             **({"other": [asdict(e) for e in s.other]} if s.other else {})}
 

@@ -167,7 +167,7 @@ def later_glosses(text: str) -> str:
     found = []
     for part in re.split(r"\s(?:\d+\.|—)\s", text)[1:]:
         english = clean(re.sub(r"<i><?[^<]*>?</i>\.?", " ", part.split("<tam>", 1)[0]))
-        if re.search(r"[a-z]{3}", english) and english != "See":
+        if re.search(r"[a-z]{3}|^(?!See|The)[A-Z][a-z]{1,2}\b", english):  # also "Joy" and "Ox"
             found.append(english)
     return "; ".join(found)
 

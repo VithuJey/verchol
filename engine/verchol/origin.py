@@ -35,7 +35,7 @@ from .translit import translit
 from .wiktionary import SOURCE as WIKTIONARY
 from .wiktionary import Wiktionary
 from .sorkuvai import SOURCE as SCHOOL
-from .sorkuvai import Entry, EtymologicalDictionary, page, start, view
+from .sorkuvai import Entry, EtymologicalDictionary, page, start, view, whole
 from .wiktionary import origin as wiktionary_origin
 
 LEXICON = "Madras Tamil Lexicon"
@@ -104,6 +104,8 @@ class Sense:
     decision: Decision
     also: tuple[Evidence, ...] = ()  # what other sources say that did not decide; of a contested one, those for Tamil
     other: tuple[Evidence, ...] = ()  # of a contested one, those that take no side
+    more: str = ""  # its later meanings
+    usual: str = ""  # the one of them that people usually mean, confirmed by the owner (D-35)
 
 
 @dataclass(frozen=True)
@@ -239,7 +241,9 @@ class OriginEngine:
                 if roman:
                     self.by_roman[roman].append(i)
         # spelling -> the entry people usually mean by it, once the owner has confirmed it (D-31)
-        self.usual = {u["word"]: self.by_id[u["is"]] for u in usual if u.get("confirmed") and u["is"] in self.by_id}
+        usual = [u for u in usual if u.get("confirmed") and u["is"] in self.by_id]
+        self.usual = {u["word"]: self.by_id[u["is"]] for u in usual}
+        self.usual_sense = {u["is"]: u["sense"] for u in usual if "sense" in u}
         self.kinds = {(translit(e.stem), self._kind(e)) for e in self.entries}
         self.by_printed: dict[tuple[str, str], list[int]] = defaultdict(list)  # loan form -> words the Lexicon has from it
         for i, e in enumerate(self.entries):
@@ -489,7 +493,7 @@ class OriginEngine:
         d = self._decide(i)
         d, also, other = self._contest(e, d) or (d, self._also(e, d), ())
         return Sense(e.id, e.r["headword"], e.r.get("gloss", "") or f"see {e.r['see']}" if "see" in e.r
-                     else e.r.get("gloss", ""), d, also, other)
+                     else e.r.get("gloss", ""), d, also, other, e.r.get("more", ""), self.usual_sense.get(e.id, ""))
 
     def _also(self, e: _Entry, d: Decision) -> tuple[Evidence, ...]:
         """What Wiktionary says of a loan where it did not decide (D-28). Any shared meaning will do, because
@@ -506,7 +510,7 @@ class OriginEngine:
         self.school[word] = entries
 
     def _contest(self, e: _Entry, d: Decision) -> tuple[Decision, tuple[Evidence, ...], tuple[Evidence, ...]] | None:
-        """A loan that Pavanar's school derives from Tamil, in the same meaning (D-29): the decision with all
+        """A loan, or a word that is partly one (D-35), that Pavanar's school derives from Tamil, in the same meaning (D-29): the decision with all
         sources for a loan, the sources for Tamil, and those that take no side."""
         if not (school := self._defended(e, d)):
             return None
@@ -525,13 +529,14 @@ class OriginEngine:
     def _defended(self, e: _Entry, d: Decision, seen: frozenset[str] = frozenset()) -> list[Entry]:
         """The school's entries that call this loan Tamil. "சித்தாந்தம் → சித்தாந்தி" does so only if
         the school also has சித்தாந்தம் from Tamil."""
-        if d.label != Label.FOREIGN or any(x.source == REVIEW for x in d.evidence):
+        if d.label not in (Label.FOREIGN, Label.HYBRID, Label.FOREIGN_OR_HYBRID) or any(x.source == REVIEW for x in d.evidence):
             return []
         meaning = e.meaning
         if "see" in e.r and not meaning:  # மனது has nothing printed but "see மனசு"
             targets = [self.entries[i] for i in self._targets(e.r["see"])]
             if not self.school.get(e.stem):
-                return [x for t in targets if t.stem not in seen
+                # மாரியம்மன், "see மாரி", is not contested because மாரி is: it only has it as a part (D-35)
+                return [] if d.label != Label.FOREIGN else [x for t in targets if t.stem not in seen
                         for x in self._defended(t, self._decide(self.by_id[t.id]), seen | {e.stem})]
             meaning = frozenset().union(*(t.meaning for t in targets))
         plain = e.r.get("gloss", "").lower().split(",")[0]  # "plant" is too common a word to be compared otherwise
@@ -547,6 +552,8 @@ class OriginEngine:
         same = [x for x in same if _meaning(x.meaning) & e.first] or same  # the main meaning, if it is there
         if any(view(x.origin) == "loan" for x in same):
             return []
+        if d.label != Label.FOREIGN:  # "திரு + மலை" only names the parts, which are looked up by themselves (D-35)
+            same = [x for x in same if whole(x)]
         return [x for x in same if self._stands(start(x.origin), seen | {e.stem})]
 
     def _stands(self, word: str, seen: frozenset[str]) -> bool:

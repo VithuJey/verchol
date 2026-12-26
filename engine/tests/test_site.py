@@ -218,3 +218,33 @@ def test_a_live_answer_is_kept_for_a_day(tmp_path):
         await tab(1); limit = false; await tab(2); await tab(3); now += 864e5; await tab(4);
         return log; }""".replace("MODULE", json.dumps((tmp_path / "snapshot.js").as_uri())), given)
     assert got == [["foreign", "failed", "foreign", 1], ["foreign", 1, "contested", 1], ["contested", 1, "contested", 0], ["foreign", 1, "contested", 1]]
+
+
+def test_a_word_that_is_partly_a_loan_can_be_contested():
+    """D-35: only if the whole is derived and not put together from parts; the engine and the browser agree."""
+    records = [rec(901, "பெரு-மை", "Bigness", "Tamil"), rec(902, "மிதம்", "Moderation", "Sanskrit"), rec(903, "நகரம்", "City", "Sanskrit"),
+               rec(904, "பெருமிதம்", "Maximum limit") | {"more": "Greatness; Joy"}, rec(905, "பெருநகரம்", "Metropolis"),
+               rec(906, "மலை", "Hill", "Sanskrit"), rec(907, "பெருமலை", "Mount")]
+    for r, roman in ((records[3], "peru-mitam"), (records[4], "peru-nakaram"), (records[6], "peru-malai")):
+        r |= {"translit": roman, "certainty": "certain", "compound": True, "last_part_omitted": True,
+              "origin": [{"language": "Tamil", "form": "பெரு-மை"}]}
+    records[0]["origin"] = [{"language": "Tamil", "form": "பெரு"}]
+    school = {"பெருமிதம்": [Entry("பெருமிதம்", "maximum limit", "பெரு(மை) → பெருமிதம்")],
+              "பெருநகரம்": [Entry("பெருநகரம்", "metropolis", "பெரு + நகரம் → பெருநகரம்")],
+              "பெருமலை": [Entry("பெருமலை", "mount", "பெரு = பெரிய. மல் → மலை")]}
+
+    class Kept:
+        def all(self):
+            return school.items()
+    usual = [{"word": "பெருமிதம்", "is": "mtl:904:பெருமிதம்", "sense": "Joy", "confirmed": "2026-12-26"}]
+    plain, engine = (OriginEngine(MtlLexicon(records), DedrLexicon([]), school=s, usual=usual) for s in (None, Kept()))
+    page = ROOT / "engine" / "verchol" / "page" / "sorkuvai.js"
+    for word, label in (("பெருமிதம்", "contested"), ("பெருநகரம்", "hybrid"), ("பெருமலை", "hybrid")):
+        s = plain.decide(word).senses[0]
+        assert s.decision.label.value == "hybrid"
+        assert engine.decide(word).label.value == label
+        got = in_node("(m, g) => m.contest(g.sense, g.entries, (w) => (['நகரம்', 'மலை'].includes(w) ? 'foreign' : 'unclear'))",
+                      {"sense": script("build_site").sense(s), "entries": [vars(e) for e in school[word]]}, page)
+        assert bool(got) == (label == "contested")
+    s = engine.decide("பெருமிதம்").senses[0]
+    assert (s.gloss, s.more, s.usual, [p.form for p in s.decision.parts]) == ("Maximum limit", "Greatness; Joy", "Joy", ["பெரு-மை", "மிதம்"])

@@ -26,6 +26,10 @@ def test_tamil_compound_with_shared_cognate():
     assert r["gloss"] == "One"
 
 
+def test_short_later_meanings_are_kept():
+    assert entry("அ", "1. One; <tam>அ</tam>. 2. Joy; <tam>அ</tam>. 3. See <tam>அ</tam>. 4. The 7th <tam>அ</tam>. 5. Ox.")["more"] == "Joy; Ox"
+
+
 def test_first_sense_only():
     assert entry("அ", "1. cf. <i>xa</i>. One. 2. Two.")["sense_1_only"] == ["origin"]
 

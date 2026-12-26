@@ -406,3 +406,15 @@ On 2.7 million words of running text: Tamil 63.9 → 64.1 percent, unclear 16.9 
 ## D-34 "Sorkuvai" in place of "Pavanar's school" (2026-12-26)
 
 The owner asked for a proper name, such as "Sorkuvai.tn". The page and the engine's answers now call this source **Sorkuvai**, after the site it is read from, as the other sources go by their names. Not "Sorkuvai.tn", since that reads as a web address and the real one is sorkuvai.tn.gov.in. That it follows Devaneya Pavanar stays in the description of the source on the word page. Earlier decisions keep the old wording.
+
+## D-35 பெருமிதம்: the whole word, and all its meanings (2026-12-26)
+
+The owner showed பெருமிதம் as a wrong answer. It read "Maximum limit", hybrid of பெருமை and Sanskrit *mita*, with Sorkuvai only on மிதம்.
+
+- **The split is Verchol's reading, and now says so.** The Lexicon prints "peru-mitam, < பெரு-மை +" and leaves the second part out. Verchol takes it from the hyphen: மிதம், the only word of that spelling, from *mita*. A note on the word page tells this.
+- **Sorkuvai is asked about the whole word too**, not only about its parts from Sanskrit.
+- **A word that is partly a loan can be contested**, if Sorkuvai derives it as a whole from Tamil, in the same meaning: பெரு(மை) → பெருமிதம். This extends D-29. Not enough: "திரு + மலை → திருமலை", which only names the parts, and a derivation of one part. The sides are then "Hybrid" and "Tamil". Seven entries change: பெருமிதம், வட்டாரம், மண்டலம்¹, மண்டபம்², இளந்தாரி, ஆதி² and உரு⁵-த்தல் "to increase". A word that only refers to a contested one (மாரியம்மன், "see மாரி") does not follow it, because it only has it as a part. The kept answers include 153 of the 1,086 such words in the texts of D-31; the others are asked when someone clicks them. Compounds built on a contested word do not change, as in D-29. **For the owner to confirm.**
+- **All meanings of an entry are shown.** The first stays in front unless a line of `usual.jsonl` names another in `"sense"`. For பெருமிதம் it is "Joy", உள்ளக்களிப்பு, which the owner named. This changes only what is shown first, no label.
+- **"Joy" was missing.** `extract_mtl.py` dropped later meanings of three letters ("Sun", "Owl", "Sin"): 19 of 1,968 entries on 70 pages, so about 1 in 100. The script is corrected. The data is corrected for பெருமிதம் only, since the raw pages are not kept: to do with the next full download.
+
+**பெரும் + இதம்**, the reading the owner sent, is printed in none of the sources here. It would not settle the origin either: the Lexicon has இதம் "agreeable" from Sanskrit *hita*, Sorkuvai has it from Tamil இல். The word also stands in the Tolkāppiyam and the Kural (431, 979), where the Lexicon gives "greatness" and "pride".

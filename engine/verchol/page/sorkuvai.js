@@ -73,6 +73,10 @@ export function chain(origin, word) {
 /** The word that a derivation starts from: சமம் of "சமம் → சமர்". */
 export const start = (origin) => origin.replace(/\([^()]*\)/g, " ").match(/[\u0b82-\u0bd7]+/)?.[0] ?? "";
 
+/** Whether it derives the word as a whole, "பெரு(மை) → பெருமிதம்", and does not put it together from parts. */
+const whole = ({ headword, origin }) => !origin.includes("+")
+  && new RegExp(`→\\s*${headword.replace(/\d+$/, "")}(?![\u0b80-\u0bff])`).test(origin);
+
 const COMMON = new Set("the and with for from which that used its his her one any all not very other kind sort such person thing things etc see also being having made make become get give put take".split(" "));
 const words = (text) => new Set((text.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !COMMON.has(w)).map((w) => w.replace(/s$/, "")));
 /** The word without homonym number and dictionary ending. */
@@ -96,10 +100,12 @@ export function means({ meaning, more }, gloss) {
  *  they start from always counts against them. label(word): what a word is marked as. */
 export function contest(sense, entries, label) {
   const { decision, gloss, also = [] } = sense;
-  if (decision.label !== "foreign" || decision.evidence.some((e) => e.source === "Owner's review")) return null;
+  if (!["foreign", "hybrid", "foreign_or_hybrid"].includes(decision.label) || decision.evidence.some((e) => e.source === "Owner's review")) return null;
   const same = entries.filter((e) => view(e.origin) && means(e, gloss));
   if (same.some((e) => view(e.origin) === "loan")) return null;
-  const found = same.filter((e) => start(e.origin) === stem(sense.headword) || !["foreign", "hybrid", "foreign_or_hybrid"].includes(label(start(e.origin))));
+  // Of a word that is only partly a loan, "திரு + மலை" only names the parts (D-35).
+  const found = same.filter((e) => (decision.label === "foreign" || whole(e))
+    && (start(e.origin) === stem(sense.headword) || !["foreign", "hybrid", "foreign_or_hybrid"].includes(label(start(e.origin)))));
   const [loan, other] = [true, false].map((x) => also.filter((e) => /(?:borrowed|derived|inherited|from)[^.]*(?:Sanskrit|Pali|Prakrit)/i.test(e.says) === x));
   return found.length ? { ...sense, decision: { ...decision, label: "contested", evidence: [...decision.evidence, ...loan] }, other, also: found.map((e) => (
     { source: "Sorkuvai", entry: e.headword, says: `${means(e, gloss)}: ${e.origin}`, url: page(e.headword) })) } : null;

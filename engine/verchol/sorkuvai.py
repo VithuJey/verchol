@@ -121,6 +121,12 @@ def start(origin: str) -> str:
     return found[0] if found else ""
 
 
+def whole(e: Entry) -> bool:
+    """Whether it derives the word as a whole, "பெரு(மை) → பெருமிதம்", and does not put it together from parts."""
+    word = e.headword.rstrip("0123456789")
+    return "+" not in e.origin and bool(re.search(rf"→\s*{re.escape(word)}(?![\u0b80-\u0bff])", e.origin))
+
+
 def page(word: str) -> str:
     """Its page on the dictionary's own site."""
     return f"{SITE}?q={quote(word.rstrip('0123456789'))}&l=en"
