@@ -473,6 +473,9 @@ class OriginEngine:
         """A meaning as printed. If it is "id." (the same) or missing, with that of the last form that
         has one, else of the next (D-30)."""
         gloss, forms = f.get("gloss", ""), self.dedr.entries[n]["forms"]
+        if m := re.fullmatch(r"= (\S+) \w+\.?", gloss):  # "= uru n"
+            told = next((x for x in forms if (x["language"], x["form"]) == (f["language"], m[1])), {})
+            return f"{gloss}. ({told.get('gloss', '')})"
         if not re.fullmatch(r"(?:id\.?)?", gloss):
             return gloss
         at = next((k for k, x in enumerate(forms) if x is f), 0)
@@ -481,7 +484,13 @@ class OriginEngine:
         return f"{gloss and 'id. '}(as {told['language']} {told['form']}: {told['gloss']})" if told else gloss
 
     def _cite_dedr(self, n: str, f: dict[str, Any]) -> Evidence:
-        return Evidence("DEDR", n, f"{f['form']}: {self._dedr_gloss(n, f)}", self.dedr.entries[n].get("url", ""))
+        r = self.dedr.entries[n]
+        return Evidence("DEDR", n, f"{f['form']}: {self._dedr_gloss(n, f)}{self._in_print(r)}", r.get("url", ""))
+
+    @staticmethod
+    def _in_print(r: dict[str, Any]) -> str:
+        """Where to find a group that the online edition leaves out (D-36)."""
+        return f" (printed edition, p. {r['page']}; missing online)" if r.get("print_only") else ""
 
     @staticmethod
     def _cite_wiktionary(r: dict[str, Any], gloss: bool = False) -> Evidence:
@@ -745,7 +754,7 @@ class OriginEngine:
         native = [(n, f) for n, f in same if not self.dedr.entries[n].get("appendix")]
         n, f = (native or same)[0]
         record = self.dedr.entries[n]
-        says = f"{f['form']}: {self._dedr_gloss(n, f)}"
+        says = f"{f['form']}: {self._dedr_gloss(n, f)}{self._in_print(record)}"
         if not native:
             says += " (appendix: Indo-Aryan or other non-Dravidian origin)"
         elif note := record.get("indo_aryan_note"):

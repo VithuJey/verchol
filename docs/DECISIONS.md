@@ -96,7 +96,7 @@ Stored evidence stays as supplied; the lookup is applied each time it is read.
 - `�` marks a glyph the online edition has not encoded.
 - Entries printed in sections (a), (b)... are one entry. English glosses that the online edition printed in bold are dropped, and the script lists them.
 
-Entries 1119, 3993, 4055 and 4453 are absent from the online pages and so from the data. Five numbers misprinted online (such as 1287 for 2187) are corrected by their place in the sequence.
+Entries 1119, 3993, 4055 and 4453 are absent from the online pages; see D-36. Five numbers misprinted online (such as 1287 for 2187) are corrected by their place in the sequence.
 
 Two choices are Verchol's, not DEDR's:
 
@@ -418,3 +418,14 @@ The owner showed பெருமிதம் as a wrong answer. It read "Maximum
 - **"Joy" was missing.** `extract_mtl.py` dropped later meanings of three letters ("Sun", "Owl", "Sin"): 19 of 1,968 entries on 70 pages, so about 1 in 100. The script is corrected. The data is corrected for பெருமிதம் only, since the raw pages are not kept: to do with the next full download.
 
 **பெரும் + இதம்**, the reading the owner sent, is printed in none of the sources here. It would not settle the origin either: the Lexicon has இதம் "agreeable" from Sanskrit *hita*, Sorkuvai has it from Tamil இல். The word also stands in the Tolkāppiyam and the Kural (431, 979), where the Lexicon gives "greatness" and "pride".
+
+## D-36 The printed DEDR beside the online one (2026-12-28)
+
+The owner supplied a scan of the printed second edition (1984). It has no text layer, so it serves to check single entries, not to replace the data. The scan itself is not in the repository.
+
+- **Groups missing online** are copied from the book by hand, in `PRINTED` of `extract_dedr.py`: 1119 (p. 105), 3993 (p. 355) and 4453 (p. 394). They carry `"print_only": true` and the page in place of an address, and the evidence says "printed edition". They change no label. கடலாடி stays unclear: DEDR 1119 gives *Achyranthes aspera*, the Lexicon only "a plant growing in hedges and thickets" with a reference.
+- **4055 is held back, for the owner to decide.** பாசம் "eye of a needle, sewing, thread" matches late meanings of the Lexicon's பாசம்² "cord", from Sanskrit *pāśa*. By the rule for two origins, பாசம்² would show both, and 15 compounds and derivatives (பாசக்கயிறு, நாகபாசம்...) would go from foreign or hybrid to unclear.
+- **Letters missing online.** `�` with the code Q is θ, as the book prints it (entry 1, *aθ*). Other codes stay `�` until checked.
+- **"uruvam = uru n."** (657) had left uruvam with the meaning "n". It is now "= uru n", shown with the meaning of uru.
+
+The last two take effect with the next rebuild from the online pages.

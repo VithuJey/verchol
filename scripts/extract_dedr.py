@@ -8,6 +8,9 @@ Follows DEDR's own conventions (front matter, section numbers in brackets):
 - ``"gloss"`` is the English printed after a form or a run of forms, "id." included.
 - "?" before a siglum or form marks it as doubtful [48]: kept, ``"doubtful": true``.
 - "k(r)uḷḷu" and a vowel with macron + breve each stand for two forms [47].
+- "uruvam = uru n." gives uruvam the meaning "= uru n": that of uru as a noun.
+- Four groups are missing online. They are copied from the printed book, with
+  ``"print_only": true`` and ``"page"`` in place of an address (D-36).
 - Appendix groups 1-61 are of Indo-Aryan or other non-Dravidian origin [51]:
   written as "App. 1" ... with ``"appendix": true``.
 """
@@ -62,8 +65,18 @@ EXPECTED = (
 # (page, printed) -> number.
 MISPRINTED = {(197, "1287"): "2187", (197, "1288"): "2188", (250, "2835"): "2885",
               (487, "5282"): "5382", (438, "4896(a)"): "4896"}
-# Absent from the online pages.
-KNOWN_GAPS = {"1119", "3993", "4055", "4453"}
+# Absent from the online pages, copied from the printed second edition: page and text (D-36).
+PRINTED = {
+    "1119": (105, "<b><i>Ta.</i> kaṭalāṭi</b> <i>Achyranthes aspera</i>. <b><i>Ma.</i> kaṭalāṭi</b> id. DED 940."),
+    "3993": (355, "<b><i>Ko.</i> palc</b> <i>Hypericum mysorense</i>. <b><i>To.</i> paṟc</b> id. DED 3293."),
+    "4055": (361, "<b><i>Ta.</i> pācam</b> eye of a needle, sewing, thread. <b><i>Ko.</i> pa·c</b> eye of a needle; "
+                  "vulva (as a riddling word). DED 3339."),
+    "4453": (394, "<b><i>Ka.</i> pogaḍe, pagaḍe</b> <i>Mimusops elengi</i>. <b><i>Te.</i> pogaḍa</b> id. DED 3148."),
+}
+# Not in the data yet: 4055 makes compounds of பாசம் "bond" unclear, which is for the owner to settle (D-36).
+HELD = {"4055"}
+# Letters the online edition gives only by a code of its own font, as the book prints them (D-36).
+GLYPHS = {"Q": "θ"}
 
 
 class Runs(HTMLParser):
@@ -89,7 +102,7 @@ class Runs(HTMLParser):
         if self.on["super"] or self.on["sup"]:
             data = f"\x02{data}\x02"  # homonym / source index, not part of a form
         if self.on["at"]:
-            data = "\ufffd"  # a glyph DSAL has not encoded; kept visible, not guessed
+            data = GLYPHS.get(data.strip(), "\ufffd")  # one we cannot name is kept visible, not guessed
         self.runs.append((data, self.on["b"] > 0, self.on["i"] > 0))
 
 
@@ -149,6 +162,11 @@ CROSS_REF = re.compile(r"\b(?:[Cc]f\.|[Ss]ee|or with|go with|with (?:group )?\d+
 POINTS_ELSEWHERE = re.compile(r"(?:\d[A-Z]?|\b[Cc]f\.|\b[Ss]ee|\bwith|\band)\s*$")
 # The Indo-Aryan note follows a finished sentence; "avaṉ/avvōṉ" and "iv/ ivai" are alternatives.
 IA_NOTE = re.compile(r"(?:^|\s)/\s*(?=[A-Z(\[])|\s/\s*$")
+
+
+# "uruvam = uru n.": as uru when it is a noun
+SAME_AS = re.compile(r"=\s*([^\s=,;]+)\s*$")
+GRAMMAR = re.compile(r"\s*(?:n|vb|adj|adv|tr|intr|caus)\.")
 
 
 def close_bracket(text: str, depth: int) -> tuple[str, int]:
@@ -267,7 +285,15 @@ def parse(markup: str) -> tuple[list[dict], str]:
                 lang, pos = m[1], m.end()
                 doubtful_lang = bool(DOUBT.search(text[: m.start()] or prev))
                 doubtful_form = cross_ref = False
-            add(text[pos:])
+            text = text[pos:]
+            same = SAME_AS.search(text)
+            after = runs[i + 1][0] if i + 1 < len(runs) else ""
+            if same and GRAMMAR.match(after) and any(f["form"] == same[1] and lang and
+                                                     f["language"] == LANGUAGES[lang][0] for f in forms):
+                add(text[: same.start()])
+                gloss(f"= {same[1]} ")
+            else:
+                add(text)
             glossing = glossing or unglossed  # "maruntu (in cpds. maruttu-) medicine"
             if note:
                 break
@@ -341,9 +367,13 @@ def main() -> None:
             if appendix:
                 rec["appendix"] = True
             records.append(rec)
+    for number, (page, markup) in PRINTED.items():
+        if number in HELD:
+            continue
+        at = next(k for k, r in enumerate(records) if int(re.match(r"\d+", r["entry"])[0]) > int(number))
+        records.insert(at, {"entry": number, "page": page, "print_only": True, "forms": parse_entry(markup)})
     found = Counter(r["entry"] for r in records)
-    print("missing entries:", sorted(EXPECTED - KNOWN_GAPS - found.keys()) or "none",
-          "(known gaps:", *sorted(KNOWN_GAPS), end=")\n")
+    print("missing entries:", sorted(EXPECTED - HELD - found.keys()) or "none", "(held back:", *sorted(HELD), end=")\n")
     print("unexpected entries:", sorted(found.keys() - EXPECTED) or "none")
     print("duplicate entries:", sorted(k for k, n in found.items() if n > 1) or "none")
     print(f"dropped as English: {len(dropped)}", *dropped, sep="\n  ")
