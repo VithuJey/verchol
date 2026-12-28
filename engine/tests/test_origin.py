@@ -67,6 +67,10 @@ def test_later_meaning_does_not_overrule_a_loan():
     assert r.label == Label.BY_MEANING
     assert [(s.gloss, s.decision.label) for s in r.senses] == [("Gem", Label.FOREIGN), ("bell", Label.TAMIL)]
     assert e.decide("மணியம்").label == Label.UNCLEAR  # which meaning it is built on is for the owner
+    before = r.senses
+    e.review({"id": "mtl:900:மணி", "label": "foreign", "reason": "the gem", "reviewer": "V", "date": "2026-12-28"})
+    assert (e.decide("மணியம்").label, e.decide("மணியம்").senses[0].decision.language) == (Label.FOREIGN, "Sanskrit")
+    assert e.decide("மணி").senses == before  # the word itself still has both (D-36)
 
 
 def test_dedr_appendix_is_foreign():

@@ -76,7 +76,7 @@ def test_dedr_spelling_of_zha():
 def test_benchmarks_hold_with_real_dedr(seed_rows):
     """The extracted dictionary must not move any benchmark (CLAUDE.md, rule 6)."""
     lex = DedrLexicon.load(SEED.parents[1] / "dedr")
-    assert len(lex.entries) == 5629
+    assert len(lex.entries) == 5630
     for raw in seed_rows.values():
         ev = lexeme_from_dict(raw)
         looked_up, _ = lex.apply(ev)

@@ -73,8 +73,6 @@ PRINTED = {
                   "vulva (as a riddling word). DED 3339."),
     "4453": (394, "<b><i>Ka.</i> pogaḍe, pagaḍe</b> <i>Mimusops elengi</i>. <b><i>Te.</i> pogaḍa</b> id. DED 3148."),
 }
-# Not in the data yet: 4055 makes compounds of பாசம் "bond" unclear, which is for the owner to settle (D-36).
-HELD = {"4055"}
 # Letters the online edition gives only by a code of its own font, as the book prints them (D-36).
 GLYPHS = {"Q": "θ", "D": "δ", "d": "δ", "E": "ɛ", "e": "ɛ", "G": "γ", "TRA/PPAGA": "τράππαγα"}
 
@@ -368,12 +366,10 @@ def main() -> None:
                 rec["appendix"] = True
             records.append(rec)
     for number, (page, markup) in PRINTED.items():
-        if number in HELD:
-            continue
         at = next(k for k, r in enumerate(records) if int(re.match(r"\d+", r["entry"])[0]) > int(number))
         records.insert(at, {"entry": number, "page": page, "print_only": True, "forms": parse_entry(markup)})
     found = Counter(r["entry"] for r in records)
-    print("missing entries:", sorted(EXPECTED - HELD - found.keys()) or "none", "(held back:", *sorted(HELD), end=")\n")
+    print("missing entries:", sorted(EXPECTED - found.keys()) or "none")
     print("unexpected entries:", sorted(found.keys() - EXPECTED) or "none")
     print("duplicate entries:", sorted(k for k, n in found.items() if n > 1) or "none")
     print(f"dropped as English: {len(dropped)}", *dropped, sep="\n  ")

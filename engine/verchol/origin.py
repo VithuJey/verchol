@@ -591,15 +591,17 @@ class OriginEngine:
 
     def _meanings(self, i: int) -> list[Sense]:
         """An entry whose meanings have two origins is shown as two: மணி "gem" is a loan in the
-        Lexicon, "bell" is Dravidian in DEDR. Compounds built on it still wait for the owner."""
+        Lexicon, "bell" is Dravidian in DEDR. Compounds built on it wait for the owner, whose review
+        settles them, not the word itself (D-36)."""
         s = self._sense(i)
-        if s.decision.check != TWO_ORIGINS:
+        two = self._dedr(self.entries[i])[0]
+        if not two or two.check != TWO_ORIGINS:
             return [s]
-        lexicon, dedr = s.decision.evidence
+        lexicon, dedr = two.evidence
         language = self.entries[i].r["origin"][0].get("language", "")
         loan = Decision(Label.FOREIGN, (lexicon,), language)
         return [Sense(s.id, s.headword, s.gloss, *(self._contest(self.entries[i], loan) or (loan, s.also))),
-                Sense(s.id, s.headword, dedr.says.partition(": ")[2], Decision(
+                Sense(s.id, s.headword, dedr.says.partition(": ")[2].partition(" (printed edition")[0], Decision(
                     Label.FOREIGN if self.dedr.entries[dedr.entry].get("appendix") else Label.TAMIL, (dedr,)))]
 
     def _decide(self, i: int) -> Decision:
@@ -687,9 +689,16 @@ class OriginEngine:
 
     def _work_out(self, i: int) -> Decision:
         e = self.entries[i]
-        if reviewed := self._reviewed(e.id, e.r["headword"]):
-            return reviewed
+        reviewed = self._reviewed(e.id, e.r["headword"])
         by_dedr, other_meaning = self._dedr(e)
+        if reviewed and by_dedr and by_dedr.check == TWO_ORIGINS:
+            # says which of the two the words built on it mean (D-36)
+            lexicon, dedr = by_dedr.evidence
+            loan = reviewed.label == Label.FOREIGN
+            return Decision(reviewed.label, (lexicon if loan else dedr, *reviewed.evidence),
+                            reviewed.language or (loan and e.r["origin"][0].get("language", "") or ""))
+        if reviewed:
+            return reviewed
         if by_dedr:
             return by_dedr
         d = self._printed(e, i) or self._reference(e, i)

@@ -423,9 +423,10 @@ The owner showed பெருமிதம் as a wrong answer. It read "Maximum
 
 The owner supplied a scan of the printed second edition (1984). It has no text layer, so it serves to check single entries, not to replace the data. The scan itself is not in the repository.
 
-- **Groups missing online** are copied from the book by hand, in `PRINTED` of `extract_dedr.py`: 1119 (p. 105), 3993 (p. 355) and 4453 (p. 394). They carry `"print_only": true` and the page in place of an address, and the evidence says "printed edition". They change no label. கடலாடி stays unclear: DEDR 1119 gives *Achyranthes aspera*, the Lexicon only "a plant growing in hedges and thickets" with a reference.
-- **4055 is held back, for the owner to decide.** பாசம் "eye of a needle, sewing, thread" matches late meanings of the Lexicon's பாசம்² "cord", from Sanskrit *pāśa*. By the rule for two origins, பாசம்² would show both, and 15 compounds and derivatives (பாசக்கயிறு, நாகபாசம்...) would go from foreign or hybrid to unclear.
+- **Groups missing online** are copied from the book by hand, in `PRINTED` of `extract_dedr.py`: 1119 (p. 105), 3993 (p. 355), 4055 (p. 361) and 4453 (p. 394). They carry `"print_only": true` and the page in place of an address, and the evidence says "printed edition". கடலாடி stays unclear: DEDR 1119 gives *Achyranthes aspera*, the Lexicon only "a plant growing in hedges and thickets" with a reference.
+- **பாசம் has two origins, its compounds one.** 4055, பாசம் "eye of a needle, sewing, thread", matches late meanings of the Lexicon's பாசம்² "cord", from Sanskrit *pāśa*. பாசம்² now shows both. For the 15 compounds and derivatives (பாசக்கயிறு, நாகபாசம், பாசவினை...) the owner decided on 2026-12-28: "Keep it Sanskrit". They keep the labels they had.
+- **A review of a word with two origins** now says which of the two the words built on it mean. The word itself still shows both, each with its source. Before, the review would have hidden one of them.
 - **Letters missing online.** The online edition gives some letters only by a code of its own font, kept as `�` until now. The book shows them: θ (Toda), δ (Tamil of Tirunelveli: *cavaδi*, *poṛaδi*, *paδaval*, *miδuku*), ɛ (Kannada dialects), γ, and Greek τράππαγα in 3414. θ was checked in seven entries, the others in every place. No `�` is left.
 - **"uruvam = uru n."** (657) had left uruvam with the meaning "n". It is now "= uru n", shown with the meaning of uru.
 
-The data was rebuilt from all 514 online pages on 2026-12-28. Besides these points nothing differs from the first extraction, and no label changes.
+The data was rebuilt from all 514 online pages on 2026-12-28. Besides these points nothing differs from the first extraction. No label changes, except that பாசம்² has its second meaning.
