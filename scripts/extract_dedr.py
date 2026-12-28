@@ -76,7 +76,7 @@ PRINTED = {
 # Not in the data yet: 4055 makes compounds of பாசம் "bond" unclear, which is for the owner to settle (D-36).
 HELD = {"4055"}
 # Letters the online edition gives only by a code of its own font, as the book prints them (D-36).
-GLYPHS = {"Q": "θ"}
+GLYPHS = {"Q": "θ", "D": "δ", "d": "δ", "E": "ɛ", "e": "ɛ", "G": "γ", "TRA/PPAGA": "τράππαγα"}
 
 
 class Runs(HTMLParser):

@@ -44,6 +44,16 @@ def test_dedr_decides_before_the_lexicon():
     assert [(e.source, e.entry) for e in r.senses[0].decision.evidence] == [("DEDR", "4885")]
 
 
+def test_dedr_points_to_another_form_for_the_meaning():
+    """"uruvam = uru n." (D-36)"""
+    entry = tamil("uru", "to appear; n. shape, idol")
+    entry["forms"].append({"language": "Tamil", "branch": "South", "form": "uruvam", "gloss": "= uru n"})
+    e = engine([rec("உருவம்", "Shape, figure", "Sanskrit", "rūpa")], [entry])
+    d = e.decide("உருவம்").senses[0].decision
+    assert d.label == Label.TAMIL
+    assert d.evidence[0].says == "uruvam: = uru n. (to appear; n. shape, idol)"
+
+
 def test_same_spelling_with_another_meaning_goes_to_the_lexicon_and_is_flagged():
     r = engine([rec("பூசை¹", "Cat"), rec("பூசை²", "Worship", "Sanskrit", "pūjā")], [tamil("pūcai", "cat")]).decide("பூசை")
     assert [s.decision.label for s in r.senses] == [Label.TAMIL, Label.FOREIGN]

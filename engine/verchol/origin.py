@@ -208,6 +208,12 @@ def _meaning(*texts: str) -> frozenset[str]:
     return frozenset(out)
 
 
+def _same_as(f: dict[str, Any], forms: list[dict[str, Any]]) -> str:
+    """The meaning of the form that DEDR points to: "uruvam = uru n." (D-36)."""
+    m = re.fullmatch(r"= (\S+)(?: \w+)?", f.get("gloss", ""))
+    return next((x.get("gloss", "") for x in forms if m and (x["language"], x["form"]) == (f["language"], m[1])), "")
+
+
 # --- the engine -------------------------------------------------------------
 
 
@@ -254,7 +260,7 @@ class OriginEngine:
             tamil = [f for f in e["forms"] if f["language"] == "Tamil" and not f.get("doubtful")]
             group = _meaning(*(f.get("gloss", "") for f in tamil)) or _meaning(*(f.get("gloss", "") for f in e["forms"]))
             for f in tamil:
-                own = _meaning(f.get("gloss", ""))
+                own = _meaning(_same_as(f, e["forms"]) or f.get("gloss", ""))
                 self.dedr_meaning[dedr_key(f["form"])].append((n, f, own or group))
         self.reviews: dict[str, dict[str, Any]] = {}
         self._done: dict[int, Decision] = {}
@@ -473,9 +479,8 @@ class OriginEngine:
         """A meaning as printed. If it is "id." (the same) or missing, with that of the last form that
         has one, else of the next (D-30)."""
         gloss, forms = f.get("gloss", ""), self.dedr.entries[n]["forms"]
-        if m := re.fullmatch(r"= (\S+) \w+\.?", gloss):  # "= uru n"
-            told = next((x for x in forms if (x["language"], x["form"]) == (f["language"], m[1])), {})
-            return f"{gloss}. ({told.get('gloss', '')})"
+        if same := _same_as(f, forms):
+            return f"{gloss}. ({same})"
         if not re.fullmatch(r"(?:id\.?)?", gloss):
             return gloss
         at = next((k for k, x in enumerate(forms) if x is f), 0)

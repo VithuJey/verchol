@@ -425,7 +425,7 @@ The owner supplied a scan of the printed second edition (1984). It has no text l
 
 - **Groups missing online** are copied from the book by hand, in `PRINTED` of `extract_dedr.py`: 1119 (p. 105), 3993 (p. 355) and 4453 (p. 394). They carry `"print_only": true` and the page in place of an address, and the evidence says "printed edition". They change no label. கடலாடி stays unclear: DEDR 1119 gives *Achyranthes aspera*, the Lexicon only "a plant growing in hedges and thickets" with a reference.
 - **4055 is held back, for the owner to decide.** பாசம் "eye of a needle, sewing, thread" matches late meanings of the Lexicon's பாசம்² "cord", from Sanskrit *pāśa*. By the rule for two origins, பாசம்² would show both, and 15 compounds and derivatives (பாசக்கயிறு, நாகபாசம்...) would go from foreign or hybrid to unclear.
-- **Letters missing online.** `�` with the code Q is θ, as the book prints it (entry 1, *aθ*). Other codes stay `�` until checked.
+- **Letters missing online.** The online edition gives some letters only by a code of its own font, kept as `�` until now. The book shows them: θ (Toda), δ (Tamil of Tirunelveli: *cavaδi*, *poṛaδi*, *paδaval*, *miδuku*), ɛ (Kannada dialects), γ, and Greek τράππαγα in 3414. θ was checked in seven entries, the others in every place. No `�` is left.
 - **"uruvam = uru n."** (657) had left uruvam with the meaning "n". It is now "= uru n", shown with the meaning of uru.
 
-The last two take effect with the next rebuild from the online pages.
+The data was rebuilt from all 514 online pages on 2026-12-28. Besides these points nothing differs from the first extraction, and no label changes.
